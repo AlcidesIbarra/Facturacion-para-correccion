@@ -284,47 +284,58 @@ try (Connection cn = objetoConexion.getConexion();
 
     private void jButton6ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton6ActionPerformed
   // 1. Confirmación del usuario
+       // 1. Confirmación de seguridad en dos pasos para proteger el negocio
     int respuesta = JOptionPane.showConfirmDialog(this, 
         "¿Estás seguro de que deseas restablecer TODOS los datos?\n" +
-        "Se borrarán ventas, facturas, productos, rubros y usuarios.", 
-        "ALERTA DE SISTEMA", 
+        "Esta acción es irreversible y eliminará el inventario completo, facturas y configuraciones.", 
+        "ALERTA CRÍTICA DE SISTEMA", 
         JOptionPane.YES_NO_OPTION, 
         JOptionPane.WARNING_MESSAGE);
 
     if (respuesta == JOptionPane.YES_OPTION) {
-        try (Connection cn = Conexion.getConexion();
+        
+        // 2. Ejecución con la conexión Singleton compartida de alta velocidad
+        try (Connection cn = configuracion.Conexion.getConexion();
              Statement st = cn.createStatement()) {
 
-            // Desactivamos temporalmente las FK para borrar sin errores
-            st.executeUpdate("PRAGMA foreign_keys = OFF;");
+            // SINTAXIS H2: Desactivamos temporalmente la integridad referencial para evitar bloqueos
+            st.execute("SET REFERENTIAL_INTEGRITY FALSE;");
 
-            // Borramos el contenido de todas tus tablas
-            st.executeUpdate("DELETE FROM detalle;");
-            st.executeUpdate("DELETE FROM factura;");
-            st.executeUpdate("DELETE FROM ventas;");
-            st.executeUpdate("DELETE FROM productos;"); // Asegurate que el nombre sea 'productos'
-            st.executeUpdate("DELETE FROM categorias;");
-            st.executeUpdate("DELETE FROM rubro;");
-            st.executeUpdate("DELETE FROM proveedor;");
-            st.executeUpdate("DELETE FROM cliente;");
-         
+            // 3. Vaciado masivo y reseteo de contadores (Identities) en H2 Engine
+            st.executeUpdate("TRUNCATE TABLE DETALLE RESTART IDENTITY;");
+            st.executeUpdate("TRUNCATE TABLE DETALLE_PRESUPUESTO RESTART IDENTITY;");
+            st.executeUpdate("TRUNCATE TABLE FACTURA RESTART IDENTITY;");
+            st.executeUpdate("TRUNCATE TABLE PRESUPUESTO RESTART IDENTITY;");
+            st.executeUpdate("TRUNCATE TABLE PRODUCTOS RESTART IDENTITY;");
+            st.executeUpdate("TRUNCATE TABLE RUBRO RESTART IDENTITY;");
+            st.executeUpdate("TRUNCATE TABLE PROVEEDOR RESTART IDENTITY;");
+            st.executeUpdate("TRUNCATE TABLE MOVIMIENTOS_INVENTARIO RESTART IDENTITY;");
+            st.executeUpdate("TRUNCATE TABLE PAGOS RESTART IDENTITY;");
+            st.executeUpdate("TRUNCATE TABLE CLIENTE RESTART IDENTITY;");
+            st.executeUpdate("TRUNCATE TABLE USUARIO RESTART IDENTITY;");
+            st.executeUpdate("TRUNCATE TABLE ADMINISTRADOR RESTART IDENTITY;");
+
+            // 4. Reseteo explícito de las Secuencias comerciales numéricas de H2
+            st.executeUpdate("ALTER SEQUENCE SEC_FACTURA RESTART WITH 1;");
+            st.executeUpdate("ALTER SEQUENCE SEC_PRESUPUESTO RESTART WITH 1;");
+
+            // SINTAXIS H2: Reactivamos inmediatamente los motores de seguridad de la base de datos
+            st.execute("SET REFERENTIAL_INTEGRITY TRUE;");
+
+            JOptionPane.showMessageDialog(this, 
+                "Base de datos purgada de forma exitosa.\nEl sistema se cerrará para aplicar los cambios del script inicial.", 
+                "Operación Completada", 
+                JOptionPane.INFORMATION_MESSAGE);
             
-            // Si tenés tablas de stock también las incluimos:
-          //  st.executeUpdate("DELETE FROM stock_detalle;");
-
-            // Reseteamos todos los contadores AUTOINCREMENT a 1
-            st.executeUpdate("DELETE FROM sqlite_sequence;");
-
-            // Reactivamos las FK
-            st.executeUpdate("PRAGMA foreign_keys = ON;");
-
-            JOptionPane.showMessageDialog(this, "Base de datos restablecida por completo.");
-            
-            // Cerramos para que al iniciar pida crear el Admin de nuevo
+            // Cierre del software para que en el próximo inicio el script inyecte al ADMIN y Consumidor Final de fábrica
             System.exit(0);
 
         } catch (Exception e) {
-            JOptionPane.showMessageDialog(this, "Error al limpiar base de datos: " + e.getMessage());
+            System.err.println("Error crítico en purga de tablas H2: " + e.getMessage());
+            JOptionPane.showMessageDialog(this, 
+                "Error al restablecer la base de datos comercial: " + e.getMessage(), 
+                "Fallo del Motor H2", 
+                JOptionPane.ERROR_MESSAGE);
             e.printStackTrace();
         }
     }    

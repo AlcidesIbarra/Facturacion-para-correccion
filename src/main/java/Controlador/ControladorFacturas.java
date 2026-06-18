@@ -81,7 +81,7 @@ public void muestraFacturas(JTable tablaTotalProductos,
     if (hasta != null) sql.append(" AND FORMATDATETIME(f.fechaFactura, 'yyyy-MM-dd') <= ? ");
     if (cliente != null && cliente > 0) sql.append(" AND f.cod_cliente = ? ");
 // CORREGIDO: Transforma el código numérico a texto para poder usar LIKE (%número%)
-if (factura != null && factura > 0) sql.append(" AND CAST(f.codigo AS TEXT) LIKE ? ");
+if (factura != null && factura > 0) sql.append(" AND CAST(f.codigo AS VARCHAR) LIKE ? ");
     if (condicion != null && !condicion.equalsIgnoreCase("Todos")) sql.append(" AND f.metodopago = ? ");
     if (usuario != null && !usuario.isEmpty() && !usuario.equalsIgnoreCase("Todos")) {
         sql.append(" AND u.nombre LIKE ? ");

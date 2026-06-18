@@ -5,7 +5,7 @@
 package Controlador;
 import javax.swing.JTable;
 import Formularios.ModeloFactura;
-import com.mysql.cj.protocol.Resultset;
+
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.MouseAdapter;

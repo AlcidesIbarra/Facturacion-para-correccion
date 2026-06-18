@@ -144,7 +144,7 @@ public boolean buscarProducto(JTextField datoBuscar, JTable listaSugerencias, JS
                      + "FROM productos WHERE nombre ILIKE ? AND activo = ? LIMIT 18;";
         } else {
             consulta = "SELECT id_producto, nombre, precio_compra, precio_venta, stock "
-                     + "FROM productos WHERE CAST(codigo_barras AS TEXT) LIKE ? AND activo = ? LIMIT 18;";
+                     + "FROM productos WHERE CAST(codigo_barras AS VARCHAR) LIKE ? AND activo = ? LIMIT 18;";
         }
 
         try (java.sql.PreparedStatement ps = conectar.prepareStatement(consulta)) {
@@ -197,77 +197,64 @@ public boolean buscarProducto(JTextField datoBuscar, JTable listaSugerencias, JS
 }
 
 
-    public Mensaje SeleccionarProductosVentaFocusLost(JTable listaProducto, JTextField fieldCantidad,
+ public Mensaje SeleccionarProductosVentaFocusLost(JTable listaProducto, JTextField fieldCantidad,
             JTextField codigoProducto, JTextField txtBuscarProducto,
              JTextField prVenta, JTextField codCliente,
             JScrollPane contenedorTabla, JTextField texfieldStock,
             JLabel descripcionProd, int verificador) {
 
         DefaultTableModel modelo = new DefaultTableModel();
-     Conexion objetoConexion = new Conexion();
+        Conexion objetoConexion = new Conexion();
         NumberFormat formatoMoneda = NumberFormat.getCurrencyInstance(new Locale("es", "AR"));
-    
 
-        try {
+        // 🔹 CORRECCIÓN H2: Se cambió productos.ACTIVO != 0 por productos.activo != 0
+        String consulta = "SELECT * FROM PRODUCTOS WHERE CODIGO_BARRAS = ? AND ACTIVO != 0";
+
+        // Usamos try-with-resources para asegurar el cierre correcto de los canales SQL en H2
+        try (Connection con = objetoConexion.estableceConexion();
+             PreparedStatement ps = con.prepareStatement(consulta)) {
         
-
-           
+            ps.setString(1, txtBuscarProducto.getText());
             
+            try (ResultSet rs = ps.executeQuery()) {
                 Double diferido = null;
-                Double prCostoVar = null;
                 String descripcion = null;
                 Double Stock = null;
-                Double kgporBulto = null;
-              String CodigoBarras=null;
+                String CodigoBarras = null;
 
-                  String  consulta = "select * from productos "
-                            + " where codigo_barras=? and  productos.activo!=FALSE";
-                  PreparedStatement  ps = objetoConexion.estableceConexion().prepareStatement(consulta);
-
-                    ps.setString(1, txtBuscarProducto.getText());
-                  ResultSet  rs = ps.executeQuery();
-
-                    if (!rs.isBeforeFirst()) {
-
-                        codigoProducto.setText("");
-                    
-                        prVenta.setText("");
-                        texfieldStock.setText("");
-                       // txtBuscarProducto.setText("");
-                        fieldCantidad.setText("");
-                        descripcionProd.setText("");
-                      
-
-                    } else {
-                        while (rs.next()) {
-                         
-                            diferido = rs.getDouble("precio_venta");
-                         CodigoBarras= rs.getString("codigo_barras");
-                            descripcion = rs.getString("nombre");
-                            Stock = rs.getDouble("stock");
-                           
-                        }
-                        fieldCantidad.setText("1");
-                     codigoProducto.setText(CodigoBarras);
-                        prVenta.setText(formatoMoneda.format(diferido));
-                        texfieldStock.setText(Stock.toString());
-                        descripcionProd.setText(descripcion);
-                        txtBuscarProducto.setText(descripcion);
-                        contenedorTabla.setVisible(false);
-
-                        diferido = null;
-                   
-                        descripcion = null;
+                if (!rs.isBeforeFirst()) {
+                    codigoProducto.setText("");
+                    prVenta.setText("");
+                    texfieldStock.setText("");
+                    fieldCantidad.setText("");
+                    descripcionProd.setText("");
+                } else {
+                    while (rs.next()) {
+                        diferido = rs.getDouble("precio_venta");
+                        CodigoBarras = rs.getString("codigo_barras");
+                        descripcion = rs.getString("nombre");
+                        Stock = rs.getDouble("stock");
                     }
-                
+                    
+                    fieldCantidad.setText("1");
+                    codigoProducto.setText(CodigoBarras);
+                    prVenta.setText(formatoMoneda.format(diferido));
+                    texfieldStock.setText(Stock != null ? Stock.toString() : "0");
+                    descripcionProd.setText(descripcion);
+                    txtBuscarProducto.setText(descripcion);
+                    contenedorTabla.setVisible(false);
+                }
+            }
          
         } catch (Exception e) {
-            JOptionPane.showMessageDialog(null, "26 ERROR: CONTACTE AL ADMINISTARDOR:" + e.toString());
+            e.printStackTrace(); // Muestra el rastro completo en la consola de NetBeans
+            JOptionPane.showMessageDialog(null, "26 ERROR: CONTACTE AL ADMINISTRADOR: " + e.toString());
         } finally {
             objetoConexion.cerrarConexion();
         }
         return null;
     }
+
 
  public Mensaje SeleccionarProductosVenta(JTable listaProducto, JTextField fieldCantidad,
         JTextField codigoProducto, JTextField txtBuscarProducto,
@@ -384,13 +371,13 @@ private void limpiarCampos(Object... componentes) {
 
              Conexion objetoConexion = new Conexion();
                 Integer dias = 0;
+String consultaHabilitado = "SELECT f.montototal, f.codigo, f.acuenta, f.fechaFactura, "
+        + "c.codigocliente, c.nombre, c.diaspago, f.posteriores, "
+        + "(f.montototal - f.adelanto) AS saldo FROM factura AS f " // CORREGIDO: Resta numérica limpia sin el booleano posteriores
+        + "INNER JOIN cliente AS c ON f.cod_cliente = c.codigocliente "
+        + "WHERE f.pagado = FALSE AND f.estado = 'ACTIVA' AND f.cod_cliente = ? "
+        + "AND DATEADD('DAY', c.diaspago, PARSEDATETIME(f.fechaFactura, 'yyyy-MM-dd HH:mm:ss')) < CURRENT_DATE;"; // CORREGIDO: Suma de días nativa H2
 
-                String consultaHabilitado = "select f.montototal ,f.codigo, f.acuenta, f.fechaFactura,"
-                        + " c.codigocliente,c.nombre,c.diaspago, f.posteriores,"
-                        + " montototal-adelanto-posteriores as saldo from factura"
-                        + " as f inner join cliente as c on f.cod_cliente=c.codigocliente "
-                        + "where f.pagado=false and f.estado='ACTIVA' and f.cod_cliente=? and"
-                        + "  DATE(f.fechaFactura,'+' || c.diaspago || 'days') < date('NOW');";
 
                 try {
 
@@ -1811,105 +1798,124 @@ public void obtenerSiguienteNumeroPresupuesto(JTextField factura, JTextField fec
 public void cargarPresupuestoEnTablaFactura(int numPresupuesto, JTable tbResumenVenta, 
         JLabel total, JLabel saldoDisponible, JTextField limiteCompra, JLabel deuda, 
         JComboBox<String> metodoPago, JTextField buscaCliente, JScrollPane contenedorClientes, 
-        JTable listaClientes, JTextField fieldNombre,JTextField fieldDni, JTextField fieldDireccion, 
+        JTable listaClientes, JTextField fieldNombre, JTextField fieldDni, JTextField fieldDireccion, 
         JTextField fieldTelefono, JTextField txtBuscarProducto, JTextField texfieldStock, 
         JTextField prVenta, JLabel labelCodCliente, JTextField codigoProducto, 
-       JScrollPane  contenedorTabla, JLabel descripcionProd, JCheckBox editaFacturar, 
-        JTextField dias, java.awt.Container parentContext) { // 💡 Recibe el contexto de la ventana (this)
+        JScrollPane contenedorTabla, JLabel descripcionProd, JCheckBox editaFacturar, 
+        JTextField dias, java.awt.Container parentContext) {
         
-    Conexion objetoConexion = new Conexion();
+    // 1. Usamos estructuras locales (Clases contenedoras DTO) en memoria RAM
+    class ItemPresupuesto {
+        String codigoBarras, nombre;
+        double cantidad, precioVenta;
+        int codCliente;
+        
+        ItemPresupuesto(String cb, String nom, double cant, double pv, int cc) {
+            this.codigoBarras = cb; this.nombre = nom;
+            this.cantidad = cant; this.precioVenta = pv; this.codCliente = cc;
+        }
+    }
     
-    // Consulta SQL para traer productos y el código del cliente vinculado al presupuesto
-    String sql = "SELECT dp.cantidad, dp.precioventa, p.codigo_barras, p.nombre, p.id_producto, f.cod_cliente " +
-                 "FROM detalle_presupuesto dp " +
-                 "INNER JOIN presupuesto f ON dp.fkpresupuesto = f.codigo " + 
-                 "INNER JOIN productos p ON dp.fkproducto = p.id_producto " +
-                 "WHERE dp.fkpresupuesto = ?";
+    java.util.List<ItemPresupuesto> listaMemoria = new java.util.ArrayList<>();
+    
+    // Consulta optimizada nativa en mayúsculas estricta para H2 Engine
+    String sql = "SELECT DP.CANTIDAD, DP.PRECIOVENTA, P.CODIGO_BARRAS, P.NOMBRE, P.ID_PRODUCTO, F.COD_CLIENTE " +
+                 "FROM DETALLE_PRESUPUESTO DP " +
+                 "INNER JOIN PRESUPUESTO F ON DP.FKPRESUPUESTO = F.CODIGO " + 
+                 "INNER JOIN PRODUCTOS P ON DP.FKPRODUCTO = P.ID_PRODUCTO " +
+                 "WHERE DP.FKPRESUPUESTO = ?";
 
     javax.swing.table.DefaultTableModel modeloVenta = (javax.swing.table.DefaultTableModel) tbResumenVenta.getModel();
     modeloVenta.setRowCount(0);
 
     java.text.NumberFormat formatoMoneda = java.text.NumberFormat.getCurrencyInstance(new java.util.Locale("es", "AR"));
 
-    try (Connection con = objetoConexion.estableceConexion();
-         PreparedStatement ps = con.prepareStatement(sql)) {
+    // STEP 1: Extracción instantánea desde H2 Database
+    try {
+        Connection con = configuracion.Conexion.getConexion();
+        if (con == null) return;
         
-        ps.setInt(1, numPresupuesto);
-        
-        try (ResultSet rs = ps.executeQuery()) {
-            boolean tieneProductos = false;
-            boolean clienteAsignado = false;
-
-            while (rs.next()) {
-                tieneProductos = true;
-                
-                // 🔹 1. AUTO-COMPLETADO ABSOLUTO DEL CLIENTE (Mismo flujo que tu listaClientesMouseClicked)
-                if (!clienteAsignado) {
-                    int idCliente = rs.getInt("cod_cliente");
-                    
-                    // Escribimos el código del cliente en el buscador
-                    buscaCliente.setText(String.valueOf(idCliente));
-                    
-                    Controlador.ControladorCliente objetoCliente = new Controlador.ControladorCliente();
-                    
-                    // Forzamos a filtrar la lista interna para que aparezca el cliente del presupuesto
-                    objetoCliente.buscarCliente(buscaCliente, listaClientes, contenedorClientes);
-                    
-                    // Si la lista tiene el registro, lo seleccionamos físicamente en la grilla flotante
-                    if (listaClientes.getRowCount() > 0) {
-                        listaClientes.setRowSelectionInterval(0, 0);
-                        
-                        // 🔥 Invocamos tu método estrella pasándole exactamente tus 29 parámetros de negocio
-                        objetoCliente.SeleccionarCliente(
-                            listaClientes, fieldNombre, fieldDni, fieldDireccion, fieldTelefono, 
-                            buscaCliente, contenedorClientes, limiteCompra, deuda, txtBuscarProducto, 
-                            metodoPago, dias, null, texfieldStock, prVenta, saldoDisponible, 
-                            0, tbResumenVenta, total, labelCodCliente, codigoProducto, 
-                            codigoProducto, contenedorTabla, descripcionProd, editaFacturar, 
-                            null, null, null, parentContext
-                        );
-                    }
-                    
-                    if (contenedorClientes.isVisible()) {
-                        contenedorClientes.setVisible(false);
-                    }
-                    clienteAsignado = true;
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setInt(1, numPresupuesto);
+            
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    // Volcamos el registro en la memoria RAM volátil inmediatamente
+                    listaMemoria.add(new ItemPresupuesto(
+                        rs.getString("CODIGO_BARRAS"),
+                        rs.getString("NOMBRE"),
+                        rs.getDouble("CANTIDAD"),
+                        rs.getDouble("PRECIOVENTA"),
+                        rs.getInt("COD_CLIENTE")
+                    ));
                 }
-                
-                // 🔹 2. INYECCIÓN DIRECTA DE ARTÍCULOS EN LA GRILLA
-                String codigoBarras = rs.getString("codigo_barras");
-                String descripcion = rs.getString("nombre");
-                double cantidad = rs.getDouble("cantidad");
-                double precioVenta = rs.getDouble("precioventa");
-                
-                double subtotal = cantidad * precioVenta;
-
-                modeloVenta.addRow(new Object[]{
-                    codigoBarras,
-                    descripcion,
-                    cantidad,
-                    formatoMoneda.format(precioVenta),
-                    formatoMoneda.format(subtotal)
-                });
-            }
-
-            if (tieneProductos) {
-                // 🔹 3. RECALCULAR TOTAL GENERAL DE LA FACTURA EN PESOS
-                ControladorVenta cv = new ControladorVenta();
-                cv.calcularTotalAPagar(tbResumenVenta, saldoDisponible, total, limiteCompra, deuda, metodoPago.getSelectedItem().toString());
-                
-                txtBuscarProducto.requestFocusInWindow();
-            } else {
-                JOptionPane.showMessageDialog(null, "El presupuesto N° " + numPresupuesto + " no contiene artículos.");
             }
         }
+    } catch (SQLException e) {
+        System.err.println("Fallo crítico de lectura en H2 para Presupuestos: " + e.getMessage());
+        e.printStackTrace();
+    }
+
+    // STEP 2: Renderizado y auto-completado seguro (Fuera del ResultSet - ¡Inmune a cierres!)
+    if (listaMemoria.isEmpty()) {
+        JOptionPane.showMessageDialog(null, "El presupuesto N° " + numPresupuesto + " no contiene artículos o no existe.");
+        return;
+    }
+
+    try {
+        boolean clienteAsignado = false;
+
+        for (ItemPresupuesto item : listaMemoria) {
+            
+            // 🔹 1. AUTO-COMPLETADO DEL CLIENTE (Ejecutado de forma segura)
+            if (!clienteAsignado) {
+                int idCliente = item.codCliente;
+                buscaCliente.setText(String.valueOf(idCliente));
+                
+                Controlador.ControladorCliente objetoCliente = new Controlador.ControladorCliente();
+                objetoCliente.buscarCliente(buscaCliente, listaClientes, contenedorClientes);
+                
+                if (listaClientes.getRowCount() > 0) {
+                    listaClientes.setRowSelectionInterval(0, 0);
+                    
+                    // Invocamos tu método de 29 parámetros sin riesgo de congelamiento
+                    objetoCliente.SeleccionarCliente(
+                        listaClientes, fieldNombre, fieldDni, fieldDireccion, fieldTelefono, 
+                        buscaCliente, contenedorClientes, limiteCompra, deuda, txtBuscarProducto, 
+                        metodoPago, dias, null, texfieldStock, prVenta, saldoDisponible, 
+                        0, tbResumenVenta, total, labelCodCliente, codigoProducto, 
+                        codigoProducto, contenedorTabla, descripcionProd, editaFacturar, 
+                        null, null, null, parentContext
+                    );
+                }
+                
+                if (contenedorClientes.isVisible()) {
+                    contenedorClientes.setVisible(false);
+                }
+                clienteAsignado = true;
+            }
+            
+            // 🔹 2. INYECCIÓN DIRECTA DE ARTÍCULOS EN LA GRILLA JTABLE
+            double subtotal = item.cantidad * item.precioVenta;
+            modeloVenta.addRow(new Object[]{
+                item.codigoBarras,
+                item.nombre,
+                item.cantidad,
+                formatoMoneda.format(item.precioVenta),
+                formatoMoneda.format(subtotal)
+            });
+        }
+
+        // 🔹 3. RECALCULAR TOTAL GENERAL DE LA VENTA EN UN SOLO IMPACTO EN PESOS
+        ControladorVenta cv = new ControladorVenta();
+        cv.calcularTotalAPagar(tbResumenVenta, saldoDisponible, total, limiteCompra, deuda, metodoPago.getSelectedItem().toString());
+        
+        txtBuscarProducto.requestFocusInWindow();
 
     } catch (Exception e) {
-        JOptionPane.showMessageDialog(null, "Error al inyectar presupuesto con SeleccionarCliente: " + e.getMessage());
+        JOptionPane.showMessageDialog(null, "Error en procesamiento visual de la grilla: " + e.getMessage());
         e.printStackTrace();
     }
 }
 
-
 }
-

@@ -7,7 +7,6 @@ package Formularios;
 import Controlador.ControladorAdministracion;
 import Controlador.ControladorImpresion;
 import Modelos.Administrador;
-import com.mysql.cj.protocol.Resultset;
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;

@@ -64,74 +64,80 @@ public class MenuPrincipal extends javax.swing.JFrame {
     private final float OPACIDAD = 0.2f;
  private JLabel lblRelojGlow;
  
-    public static void precargarConexion() {
-    Thread hiloPrecarga = new Thread(() -> {
-        try (java.sql.Connection con = new Conexion().estableceConexion();
-             java.sql.Statement st = con.createStatement()) {
-            
-            // Una consulta ultra rápida que no devuelve nada pero activa la BD
-            st.executeQuery("SELECT 1"); 
-            
-            // También instanciamos el controlador de administración para que cargue sus clases
-            new Controlador.ControladorVenta();
-            new ControladorAdministracion();
-            
-            System.out.println(">> Base de datos y controladores precargados con éxito.");
-        } catch (Exception e) {
-            System.err.println("Error en precarga: " + e.getMessage());
-        }
-    });
-    hiloPrecarga.setPriority(Thread.MIN_PRIORITY); // Prioridad baja para no trabar el inicio
-    hiloPrecarga.start();
-}
-    public MenuPrincipal() {
+ public static void precargarConexion() {
+        Thread hiloPrecarga = new Thread(() -> {
+            try {
+                // 1. Lo primero que debe hacer el sistema en toda su vida: Verificar y crear las tablas
+                configuracion.Conexion.inicializarEstructurasAlArranque();
+                
+                // 2. Ahora que las tablas existen con éxito, abrimos el canal de velocidad pura
+                try (java.sql.Connection con = new Conexion().estableceConexion();
+                     java.sql.Statement st = con.createStatement()) {
+                    
+                    st.executeQuery("SELECT 1"); // Despierta el caché del motor H2
+                    
+                    // 3. Cargamos las clases de los controladores en la memoria RAM de fondo
+                    new Controlador.ControladorVenta();
+                    new ControladorAdministracion();
+                    
+                    System.out.println(">> [SISTEMA] Base de datos y controladores precargados con éxito.");
+                }
+            } catch (Exception e) {
+                System.err.println("Error en hilo secundario de precarga H2: " + e.getMessage());
+            }
+        });
+        hiloPrecarga.setPriority(Thread.MAX_PRIORITY); // Forzamos prioridad máxima para acelerar el arranque
+        hiloPrecarga.start();
+        
+        // Damos una micro-pausa controlada de 150ms para que H2 tome el control del disco
+        try { Thread.sleep(150); } catch (InterruptedException e) {}
+    }
 
-       
-        
-        
-        
+    public MenuPrincipal() {
         // 1. Configurar el panel de fondo antes de iniciar componentes
-      
         panelNuevo = new EscritorioFondo(obtenerNombreImagenBD());
         this.setContentPane(panelNuevo);
 
-        initComponents();
-precargarConexion(); 
-        this.setLocationRelativeTo(null);
+        // 2. DISPARAMOS LA CONFIGURACIÓN ESTRUCTURAL ANTES DE INICIAR COMPONENTES O KPIS
+        precargarConexion(); 
 
+        initComponents();
+
+        this.setLocationRelativeTo(null);
         this.setBackground(Color.WHITE);
-  cargarKpis();
-//cargarRelojGlow();
+
+        // 3. Sincronizamos la carga de KPIs en un hilo seguro para que no congele el dibujo de la pantalla
+        java.awt.EventQueue.invokeLater(() -> {
+            cargarKpis();
+        });
         
+        // ... El resto de tu código existente de iconos y botones se mantiene exactamente igual ...
         try {
-    // Busca la imagen en tu carpeta de recursos
-    Image icono = Toolkit.getDefaultToolkit().getImage(getClass().getResource("/main/imagenes/logo.png"));
-    this.setIconImage(icono);
-} catch (Exception e) {
-    System.out.println("No se pudo cargar el ícono: " + e.getMessage());
-}
-        // 2. Cargar datos desde tu ControladorAdministracion actual
+            // Busca la imagen en tu carpeta de recursos
+            Image icono = Toolkit.getDefaultToolkit().getImage(getClass().getResource("/main/imagenes/logo.png"));
+            this.setIconImage(icono);
+        } catch (Exception e) {
+            System.out.println("No se pudo cargar el ícono: " + e.getMessage());
+        }
+        
         ControladorAdministracion ca = new ControladorAdministracion();
         String direc = "/main/Imagenes";
         Color colorMenu = ca.retornatexFondoMenu();
         Color letraMenu = ca.retornaletraMenu();
 
-        // 3. Configurar Iconos de Botones (Usando método auxiliar para limpiar el código)
         btnFacturar.setIcon(generarIcono(direc + "/facturar.png"));
         btnCliente.setIcon(generarIcono(direc + "/usuario.png"));
         btnConsultar.setIcon(generarIcono(direc + "/factura.png"));
         btnArt.setIcon(generarIcono(direc + "/articulo.png"));
         btnEditArt.setIcon(generarIcono(direc + "/editar.png"));
 
-        // 4. Aplicar transparencia a botones (Cristal)
         ca.BotonesCrisital(btnFacturar);
         ca.BotonesCrisital(btnCliente);
         ca.BotonesCrisital(btnConsultar);
         ca.BotonesCrisital(btnArt);
         ca.BotonesCrisital(btnEditArt);
-          ca.BotonesCrisital(btnEditArt1);
+        ca.BotonesCrisital(btnEditArt1);
 
-        // Quitar márgenes molestos
         javax.swing.AbstractButton[] botones = {btnFacturar, btnCliente, btnConsultar, btnArt, btnEditArt};
         for (javax.swing.AbstractButton b : botones) {
             b.setMargin(new java.awt.Insets(0, 0, 0, 0));
@@ -139,20 +145,11 @@ precargarConexion();
 
         try {
             java.net.URL urlLogo = getClass().getResource("/main/Imagenes/logo.png");
-
             if (urlLogo != null) {
-                // 1. Cargamos el icono (esto espera a que la imagen esté lista)
                 ImageIcon iconoProvisorio = new ImageIcon(urlLogo);
-
-                // 2. Escalamos y nos aseguramos de que el escalado termine
                 Image imgEscalada = iconoProvisorio.getImage().getScaledInstance(100, 100, Image.SCALE_SMOOTH);
-
-                // 3. Forzamos la espera del escalado creando otro ImageIcon
                 ImageIcon iconoFinal = new ImageIcon(imgEscalada);
-
-                // 4. Ahora sí, pasamos la imagen REAL (ya cargada) al método circular
                 logo.setIcon(circular(iconoFinal.getImage()));
-
             } else {
                 System.err.println("No se encontró el logo en la ruta especificada.");
             }
@@ -367,6 +364,8 @@ public String obtenerNombreImagenBD() {
         btnEditArt1 = new javax.swing.JButton();
         btnEditArt2 = new javax.swing.JButton();
         btnConsultar1 = new javax.swing.JButton();
+        btnToggleHost = new javax.swing.JToggleButton();
+        btnVincularTerminal = new javax.swing.JButton();
         jMenuBar1 = new javax.swing.JMenuBar();
         jMenu1 = new javax.swing.JMenu();
         jMenuItem20 = new javax.swing.JMenuItem();
@@ -485,6 +484,20 @@ public String obtenerNombreImagenBD() {
         btnConsultar1.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
                 btnConsultar1ActionPerformed(evt);
+            }
+        });
+
+        btnToggleHost.setText("Compartir en Red");
+        btnToggleHost.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                btnToggleHostActionPerformed(evt);
+            }
+        });
+
+        btnVincularTerminal.setText("Vincular a Servidor");
+        btnVincularTerminal.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                btnVincularTerminalActionPerformed(evt);
             }
         });
 
@@ -895,20 +908,27 @@ public String obtenerNombreImagenBD() {
             .addGroup(layout.createSequentialGroup()
                 .addContainerGap()
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING, false)
-                        .addComponent(btnFacturar, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                        .addComponent(btnCliente, javax.swing.GroupLayout.DEFAULT_SIZE, 119, Short.MAX_VALUE))
                     .addGroup(layout.createSequentialGroup()
                         .addComponent(logo, javax.swing.GroupLayout.PREFERRED_SIZE, 119, javax.swing.GroupLayout.PREFERRED_SIZE)
                         .addGap(18, 18, 18)
-                        .addComponent(bienvenida, javax.swing.GroupLayout.PREFERRED_SIZE, 736, javax.swing.GroupLayout.PREFERRED_SIZE))
-                    .addComponent(btnConsultar, javax.swing.GroupLayout.PREFERRED_SIZE, 119, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(btnEditArt, javax.swing.GroupLayout.PREFERRED_SIZE, 119, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(btnArt, javax.swing.GroupLayout.PREFERRED_SIZE, 119, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(btnEditArt1, javax.swing.GroupLayout.PREFERRED_SIZE, 119, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(btnEditArt2, javax.swing.GroupLayout.PREFERRED_SIZE, 119, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(btnConsultar1, javax.swing.GroupLayout.PREFERRED_SIZE, 119, javax.swing.GroupLayout.PREFERRED_SIZE))
-                .addContainerGap(179, Short.MAX_VALUE))
+                        .addComponent(bienvenida, javax.swing.GroupLayout.PREFERRED_SIZE, 736, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, 31, Short.MAX_VALUE)
+                        .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
+                            .addComponent(btnVincularTerminal, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                            .addComponent(btnToggleHost, javax.swing.GroupLayout.PREFERRED_SIZE, 139, javax.swing.GroupLayout.PREFERRED_SIZE)))
+                    .addGroup(layout.createSequentialGroup()
+                        .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                            .addComponent(btnConsultar, javax.swing.GroupLayout.PREFERRED_SIZE, 119, javax.swing.GroupLayout.PREFERRED_SIZE)
+                            .addComponent(btnEditArt, javax.swing.GroupLayout.PREFERRED_SIZE, 119, javax.swing.GroupLayout.PREFERRED_SIZE)
+                            .addComponent(btnArt, javax.swing.GroupLayout.PREFERRED_SIZE, 119, javax.swing.GroupLayout.PREFERRED_SIZE)
+                            .addComponent(btnEditArt1, javax.swing.GroupLayout.PREFERRED_SIZE, 119, javax.swing.GroupLayout.PREFERRED_SIZE)
+                            .addComponent(btnEditArt2, javax.swing.GroupLayout.PREFERRED_SIZE, 119, javax.swing.GroupLayout.PREFERRED_SIZE)
+                            .addComponent(btnConsultar1, javax.swing.GroupLayout.PREFERRED_SIZE, 119, javax.swing.GroupLayout.PREFERRED_SIZE)
+                            .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING, false)
+                                .addComponent(btnFacturar, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                                .addComponent(btnCliente, javax.swing.GroupLayout.DEFAULT_SIZE, 119, Short.MAX_VALUE)))
+                        .addGap(0, 0, Short.MAX_VALUE)))
+                .addContainerGap())
         );
         layout.setVerticalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
@@ -916,26 +936,31 @@ public String obtenerNombreImagenBD() {
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                     .addGroup(layout.createSequentialGroup()
                         .addContainerGap()
-                        .addComponent(logo, javax.swing.GroupLayout.PREFERRED_SIZE, 111, javax.swing.GroupLayout.PREFERRED_SIZE))
+                        .addComponent(logo, javax.swing.GroupLayout.PREFERRED_SIZE, 111, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                        .addComponent(btnFacturar, javax.swing.GroupLayout.PREFERRED_SIZE, 42, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                        .addComponent(btnCliente, javax.swing.GroupLayout.PREFERRED_SIZE, 42, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                        .addComponent(btnConsultar, javax.swing.GroupLayout.PREFERRED_SIZE, 42, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                        .addComponent(btnArt, javax.swing.GroupLayout.PREFERRED_SIZE, 42, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                        .addComponent(btnEditArt, javax.swing.GroupLayout.PREFERRED_SIZE, 42, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                        .addComponent(btnEditArt1, javax.swing.GroupLayout.PREFERRED_SIZE, 42, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                        .addComponent(btnEditArt2, javax.swing.GroupLayout.PREFERRED_SIZE, 42, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                        .addComponent(btnConsultar1, javax.swing.GroupLayout.PREFERRED_SIZE, 42, javax.swing.GroupLayout.PREFERRED_SIZE))
                     .addGroup(layout.createSequentialGroup()
                         .addGap(35, 35, 35)
-                        .addComponent(bienvenida, javax.swing.GroupLayout.PREFERRED_SIZE, 39, javax.swing.GroupLayout.PREFERRED_SIZE)))
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(btnFacturar, javax.swing.GroupLayout.PREFERRED_SIZE, 42, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(btnCliente, javax.swing.GroupLayout.PREFERRED_SIZE, 42, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(btnConsultar, javax.swing.GroupLayout.PREFERRED_SIZE, 42, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(btnArt, javax.swing.GroupLayout.PREFERRED_SIZE, 42, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(btnEditArt, javax.swing.GroupLayout.PREFERRED_SIZE, 42, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(btnEditArt1, javax.swing.GroupLayout.PREFERRED_SIZE, 42, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(btnEditArt2, javax.swing.GroupLayout.PREFERRED_SIZE, 42, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(btnConsultar1, javax.swing.GroupLayout.PREFERRED_SIZE, 42, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                            .addGroup(layout.createSequentialGroup()
+                                .addComponent(btnToggleHost)
+                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                                .addComponent(btnVincularTerminal))
+                            .addComponent(bienvenida, javax.swing.GroupLayout.PREFERRED_SIZE, 39, javax.swing.GroupLayout.PREFERRED_SIZE))))
                 .addContainerGap(139, Short.MAX_VALUE))
         );
 
@@ -1662,6 +1687,112 @@ dp.importarConReporte((java.awt.Component) this);
         objetoFormularioProducto.setLocation(x - 10, 10);
         objetoFormularioProducto.toFront(); // Trae al frente la nueva ventana 
     }//GEN-LAST:event_btnConsultar1ActionPerformed
+private final Controlador.ControladorRedH2 redManager = new Controlador.ControladorRedH2();
+
+    private void btnToggleHostActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnToggleHostActionPerformed
+                                            
+    if (btnToggleHost.isSelected()) {
+        // Ejecución en segundo plano (Thread) para que la pantalla del negocio no se congele
+        // mientras Windows abre el puerto de comunicación de red local
+        new Thread(() -> {
+            String ipLocal = redManager.activarModoHost();
+            
+            // Regresamos de forma segura al hilo gráfico de Swing para actualizar la interfaz
+            java.awt.EventQueue.invokeLater(() -> {
+                if (!ipLocal.equals("ERROR")) {
+                    btnToggleHost.setText("RED COMPARTIDA");
+                    btnToggleHost.setBackground(new java.awt.Color(46, 204, 113)); // Verde Éxito
+                    btnToggleHost.setForeground(java.awt.Color.WHITE);
+                    
+                    // Almacenamos la IP local en el archivo de configuración properties
+                    redManager.guardarIpConfigurada(ipLocal);
+                    
+                    // Reemplaza 'mensajeador' por tu JLabel de estado (si tienes uno)
+                    // mensajeador.setText("Servidor de red activo. IP para la otra PC: " + ipLocal);
+                    
+                    javax.swing.JOptionPane.showMessageDialog(this, 
+                        "¡Servidor de Red Iniciado!\n\n" +
+                        "Para conectar la segunda computadora, introduce esta IP en su configuración:\n" +
+                        "👉 " + ipLocal, 
+                        "Conexión Comercial Exitosa", 
+                     javax.swing.JOptionPane.INFORMATION_MESSAGE);
+                } else {
+                    btnToggleHost.setSelected(false);
+                    btnToggleHost.setText("Compartir en Red");
+                    btnToggleHost.setBackground(null);
+                    btnToggleHost.setForeground(java.awt.Color.BLACK);
+                    javax.swing.JOptionPane.showMessageDialog(this, 
+                        "Error de red: El puerto 9092 está ocupado o bloqueado por el Firewall.", 
+                        "Fallo al Compartir", 
+                        javax.swing.JOptionPane.ERROR_MESSAGE);
+                }
+            });
+        }).start();
+    } else {
+        // DETENER SERVIDOR
+        redManager.desactivarModoHost();
+        btnToggleHost.setText("Compartir en Red");
+        btnToggleHost.setBackground(null);
+        btnToggleHost.setForeground(java.awt.Color.BLACK);
+        System.out.println("[RED-H2] Servidor de red apagado de forma segura.");
+    }
+                                           
+
+    }//GEN-LAST:event_btnToggleHostActionPerformed
+
+    private void btnVincularTerminalActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnVincularTerminalActionPerformed
+        Controlador.ControladorRedH2 net = new Controlador.ControladorRedH2();
+    
+    // 1. Recuperamos la última IP que tenga guardada esta máquina para mostrársela al usuario
+    String ipActual = Controlador.ControladorRedH2.obtenerIpConfigurada();
+    
+    // 2. Abrimos la caja flotante nativa para que ingresen la IP del Host
+    String nuevaIp = javax.swing.JOptionPane.showInputDialog(this, 
+        "=== CONFIGURACIÓN DE TERMINAL DE RED ===\n\n" +
+        "Introduce la dirección IP que muestra la pantalla de la PC Servidor:\n" +
+        "(Ejemplo: 192.168.1.45)", 
+        ipActual);
+    
+    // Si el usuario canceló la ventana o la dejó vacía, no hacemos nada
+    if (nuevaIp == null || nuevaIp.trim().isEmpty()) {
+        return;
+    }
+    
+    nuevaIp = nuevaIp.trim();
+    
+    // 3. ESCÁNER INTELIGENTE: Validamos si la IP introducida realmente responde en la red local
+    // Mostramos un mensaje de espera rápido
+ 
+    final String ipAProbar = nuevaIp;
+    new Thread(() -> {
+        boolean conectado = Controlador.ControladorRedH2.esServidorAccesible(ipAProbar);
+        
+        // Regresamos al hilo gráfico de Swing para dar la respuesta comercial
+        java.awt.EventQueue.invokeLater(() -> {
+            if (conectado) {
+                // ÉXITO: Guardamos físicamente la IP en el archivo red_config.properties del disco duro
+                Controlador.ControladorRedH2.guardarIpConfigurada(ipAProbar);
+                
+                javax.swing.JOptionPane.showMessageDialog(this, 
+                    "¡Enlace de Terminal Exitoso!\n\n" +
+                    "Esta computadora se ha sincronizado correctamente con el Servidor Central.\n" +
+                    "Por favor, reinicia el sistema para aplicar los cambios en tiempo real.", 
+                    "Sincronización Completada", 
+                   javax.swing.JOptionPane.INFORMATION_MESSAGE);
+            } else {
+                // FALLO: Avisamos que no hay conexión antes de guardar un dato erróneo
+                javax.swing.JOptionPane.showMessageDialog(this, 
+                    "No se pudo establecer conexión con la IP: " + ipAProbar + "\n\n" +
+                    "Verifica que:\n" +
+                    "1. El botón de Red de la PC Servidor esté encendido (Verde).\n" +
+                    "2. Ambas computadoras estén conectadas al mismo Wi-Fi/Módem.\n" +
+                    "3. Hayas escrito los números correctamente.", 
+                    "Error de Enlace Inalámbrico", 
+                    javax.swing.JOptionPane.ERROR_MESSAGE);
+            }
+        });
+    }).start();
+    }//GEN-LAST:event_btnVincularTerminalActionPerformed
 
     /**
      * @param args the command line arguments
@@ -1712,7 +1843,7 @@ DaoProducto dp = new DaoProducto();
 
     panelKpis.add(crearTarjetaGlass("VENTAS DEL DÍA", ventas, new Color(0, 255, 255)));
     panelKpis.add(crearTarjetaGlass("STOCK CRÍTICO", stock, new Color(255, 100, 100)));
-    panelKpis.add(crearTarjetaGlass("CAJA ACTUAL", "$ 120.500", new Color(150, 255, 150)));
+    panelKpis.add(crearTarjetaGlass("CAJA ACTUAL", "$ 0.00", new Color(150, 255, 150)));
 
     this.panelNuevo.add(panelKpis);
     this.panelNuevo.revalidate();
@@ -1771,6 +1902,8 @@ DaoProducto dp = new DaoProducto();
     public static javax.swing.JButton btnEditArt1;
     public static javax.swing.JButton btnEditArt2;
     public static javax.swing.JButton btnFacturar;
+    public static javax.swing.JToggleButton btnToggleHost;
+    public static javax.swing.JButton btnVincularTerminal;
     public static javax.swing.JMenu jMenu1;
     public static javax.swing.JMenu jMenu2;
     public static javax.swing.JMenu jMenu3;

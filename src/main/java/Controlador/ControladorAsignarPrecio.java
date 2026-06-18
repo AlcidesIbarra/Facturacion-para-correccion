@@ -49,10 +49,10 @@ public class ControladorAsignarPrecio {
 
     if (!esNumero) {
         consulta = "SELECT codigoproducto, descripcion, precio_compra, precio_venta, stock, proveedor, rubro "
-                + "FROM producto WHERE descripcion LIKE ? AND activo != FALSE;";
+                + "FROM producto WHERE descripcion LIKE ? AND ACTIVO != 0;";
     } else {
         consulta = "SELECT codigoproducto, descripcion, precio_compra, precio_venta, stock, proveedor, rubro "
-                + "FROM producto WHERE codigoproducto LIKE ? AND activo != FALSE;";
+                + "FROM producto WHERE codigoproducto LIKE ? AND ACTIVO != 0;";
     }
 
     // 🔥 TRY WITH RESOURCES (maneja conexión automáticamente)
@@ -124,10 +124,10 @@ public Boolean buscarCliente(JTextField codCliente, JTable listaSugerencias, JSc
 
     if (!esNumero) {
         consulta = "SELECT codigocliente, nombre, telefono, cuit, direccion, saldo_acumulado, limite_compra " +
-                   "FROM cliente WHERE nombre LIKE ? AND activo != FALSE ";
+                   "FROM cliente WHERE nombre LIKE ? AND ACTIVO != 0 ";
     } else {
         consulta = "SELECT codigocliente, nombre, telefono, cuit, direccion, saldo_acumulado, limite_compra " +
-                   "FROM cliente WHERE codigocliente LIKE ? AND activo != FALSE ";
+                   "FROM cliente WHERE codigocliente LIKE ? AND ACTIVO != 0 ";
     }
 
     if (sinCF == 1) {
@@ -226,7 +226,7 @@ public Mensaje SeleccionarCliente(JTable listaCliente, JTextField fieldNombre,
         }
 
         String consulta = "SELECT codigocliente, nombre, telefono, cuit, direccion, saldo_acumulado, limite_compra "
-                + "FROM cliente WHERE codigocliente = ? AND activo != FALSE;";
+                + "FROM cliente WHERE codigocliente = ? AND ACTIVO != 0;";
 
         // 🔥 CONEXIÓN CORRECTA
         try (Connection conn = Conexion.getConexion();
@@ -348,7 +348,7 @@ public Mensaje SeleccionarProductosVenta(JTable listaProducto,
 
             // 🔹 2. Si no existe precio por cliente → buscar producto normal
             consulta = "SELECT codigoproducto, descripcion, precio_compra, precio_venta " +
-                       "FROM producto WHERE codigoproducto = ? AND activo != FALSE;";
+                       "FROM producto WHERE codigoproducto = ? AND ACTIVO != 0;";
 
             try (PreparedStatement ps = conn.prepareStatement(consulta)) {
 

@@ -64,7 +64,7 @@ public void muestraProductos(JTable tablaTotalProductos, Integer num, String pal
             // 🔹 Asignamos tipos para que el CheckBox y los números funcionen/ordenen bien
             switch (columnIndex) {
                 case 0: return Boolean.class;   // CheckBox
-                case 1: return Integer.class;   // COD
+                case 1: return String.class;    // 🔹 CORRECCIÓN: Cambiado de Integer a String ya que usas Codigo_barras
                 case 3:                         // COMPRA
                 case 4:                         // VENTA
                 case 5: return Double.class;    // STOCK
@@ -90,16 +90,18 @@ public void muestraProductos(JTable tablaTotalProductos, Integer num, String pal
     try { Integer.parseInt(palabra); esNumero = true; } catch (Exception ignored) {}
 
     String sql;
+    // 🔹 CORRECCIÓN H2: Se cambió p.id_categoria por p.id_rubro para respetar el script unificado de la BD
     String baseSql = "SELECT p.*, prov.nombre AS nombre_prov, r.nombre AS nombre_rubro " +
-                     "FROM productos p " +
-                     "LEFT JOIN proveedor prov ON p.id_proveedor = prov.id_proveedor " +
-                     "LEFT JOIN rubro r ON p.id_categoria = r.id_rubro " +
+                     "FROM PRODUCTOS p " +
+                     "LEFT JOIN PROVEEDOR prov ON p.id_proveedor = prov.id_proveedor " +
+                     "LEFT JOIN RUBRO r ON p.id_rubro = r.id_rubro " +
                      "WHERE p.activo = ? AND ";
 
     if (!esNumero) {
         sql = baseSql + "p.nombre LIKE ?";
     } else {
-        sql = baseSql + "CAST(p.id_producto AS TEXT) LIKE ?";
+        // 🔹 CORRECCIÓN H2: Se cambió AS VARCHAR por AS VARCHAR que es la sintaxis nativa y estándar de H2
+        sql = baseSql + "CAST(p.id_producto AS VARCHAR) LIKE ?";
     }
 
     try (Connection conn = Conexion.getConexion();
@@ -112,7 +114,7 @@ public void muestraProductos(JTable tablaTotalProductos, Integer num, String pal
         while (rs.next()) {
             modelo.addRow(new Object[]{
                 false, // 🔹 Columna 0: Iniciamos CheckBox desmarcado
-                rs.getString("Codigo_barras"),
+                rs.getString("codigo_barras"), // H2 responde mejor con minúsculas o estándar si no está entrecomillado
                 rs.getString("nombre"),
                 rs.getDouble("precio_compra"), 
                 rs.getDouble("precio_venta"),  
@@ -160,14 +162,11 @@ public void muestraProductos(JTable tablaTotalProductos, Integer num, String pal
         tablaTotalProductos.getColumnModel().getColumn(5).setCellRenderer(stockRenderer);
 
         // 3. Renderer de Cebra para el CheckBox (Columna 0)
-        // Esto evita que el CheckBox rompa el diseño gris/blanco
-    // 1. Definimos los colores para que coincidan con el resto de la tabla
-    java.awt.Color verdeBorde = new java.awt.Color(129, 199, 132);
-Color verdeFondo = new Color(200, 230, 201); // El verde oscuro que elegiste
-Color grisCebra = new Color(242, 242, 242);  // El gris intercalado
+        java.awt.Color verdeBorde = new java.awt.Color(129, 199, 132);
+        Color verdeFondo = new Color(200, 230, 201); 
+        Color grisCebra = new Color(242, 242, 242);  
 
-// 2. Pasamos los parámetros al crear el renderer del Checkbox
-tablaTotalProductos.getColumnModel().getColumn(0).setCellRenderer(new CheckBoxRenderer(verdeFondo, grisCebra,verdeBorde));
+        tablaTotalProductos.getColumnModel().getColumn(0).setCellRenderer(new CheckBoxRenderer(verdeFondo, grisCebra, verdeBorde));
 
         // 4. Renderer para Centrar Código (Columna 1)
         DefaultTableCellRenderer center = new DefaultTableCellRenderer();
@@ -179,20 +178,21 @@ tablaTotalProductos.getColumnModel().getColumn(0).setCellRenderer(new CheckBoxRe
         tablaTotalProductos.getColumnModel().getColumn(0).setPreferredWidth(20);  // SEL
         tablaTotalProductos.getColumnModel().getColumn(1).setPreferredWidth(90);  // COD
         tablaTotalProductos.getColumnModel().getColumn(2).setPreferredWidth(250); // DESC
-    tablaTotalProductos.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
+        tablaTotalProductos.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
 
-// 2. Desactiva la selección de celdas individuales (selecciona la fila completa)
-    tablaTotalProductos.setCellSelectionEnabled(false);
-    tablaTotalProductos.setRowSelectionAllowed(true);
-
-    tablaTotalProductos.setColumnSelectionAllowed(false);
-        ajustarAparienciaTabla( tablaTotalProductos);
+        // Desactiva la selección de celdas individuales (selecciona la fila completa)
+        tablaTotalProductos.setCellSelectionEnabled(false);
+        tablaTotalProductos.setRowSelectionAllowed(true);
+        tablaTotalProductos.setColumnSelectionAllowed(false);
+        
+        ajustarAparienciaTabla(tablaTotalProductos);
         
     } catch (Exception e) {
-        JOptionPane.showMessageDialog(null, "Error: " + e.getMessage());
+        e.printStackTrace(); // Muestra el detalle exacto en la consola por si falla otra cosa
+        JOptionPane.showMessageDialog(null, "Error al listar productos en H2: " + e.getMessage());
     }
-    
 }
+
 public boolean eliminarProductosMasivo(java.util.List<String> codigos) {
     // 1. Validación de seguridad
     if (codigos == null || codigos.isEmpty()) {
@@ -642,7 +642,8 @@ private void setDoubleOrNull(PreparedStatement ps, int index, Double value) thro
     codigoProducto.setText(String.valueOf(idSeleccionado));
 
     String sql = "SELECT id_producto, nombre, precio_compra, precio_venta, stock, proveedor, rubro "
-               + "FROM producto WHERE id_producto = ? AND activo = TRUE";
+               +"FROM PRODUCTOS WHERE ID_PRODUCTO = ? AND ACTIVO = 1"
+;
 
     try (Connection conn = Conexion.getConexion();
          PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -1379,7 +1380,7 @@ public void muestraProductosPersistente(javax.swing.JTable tabla, int num, Strin
         sql += "p.nombre LIKE ?";
     } else {
         // Buscamos por código de barras o ID si es número
-        sql += "(p.codigo_barras LIKE ? OR CAST(p.id_producto AS TEXT) LIKE ?)";
+        sql += "(p.codigo_barras LIKE ? OR CAST(p.id_producto AS VARCHAR) LIKE ?)";
     }
 
     try (java.sql.Connection conn = Conexion.getConexion();

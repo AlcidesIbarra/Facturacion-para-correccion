@@ -65,34 +65,67 @@ public class DaoProducto {
     private final Color COLOR_EXITO = new Color(40, 167, 69);
     private final Color COLOR_ERROR = new Color(220, 53, 69);
 
-    public boolean agregarProducto(Producto pro, int verifAux, JTable tab, JLabel menj, JInternalFrame internal) {
-        boolean resultado;
-        System.out.println("--- DAO RECIBE ---");
-        System.out.println("Modo (verifAux): " + verifAux);
-        System.out.println("Producto a procesar: ID=" + pro.getId() + " | COD=" + pro.getCodigoBarras());
+public boolean agregarProducto(Producto pro, int verifAux, JTable tab, JLabel menj, JInternalFrame internal) {
+    boolean resultado = false;
+    
+    System.out.println("--- DAO RECIBE H2 ---");
+    System.out.println("Modo (verifAux): " + verifAux);
+    System.out.println("Producto a procesar en H2: ID=" + (pro != null ? pro.getId() : "NULL") + " | COD=" + (pro != null ? pro.getCodigoBarras() : "NULL"));
 
-        // 🔹 REGLA: Si el verificador es 1 -> Nuevo. Si es 4 o 2 -> Modificar.
+    // 1. Validaciones previas antes de tocar la base de datos H2
+    if (pro == null) {
+        System.err.println("❌ ERROR: El objeto Producto es NULL en agregarProducto.");
+        if (menj != null) menj.setText("Error: Datos de producto nulos");
+        return false;
+    }
+
+    // 2. Enrutamiento de la operación bajo entorno controlado try-catch
+    try {
         if (verifAux == 1) {
+            System.out.println("ℹ️ Ejecutando inserción (registrar) en H2...");
             resultado = registrar(pro, internal);
         } else if (verifAux == 2 || verifAux == 4) {
+            System.out.println("ℹ️ Ejecutando modificación (modificar) en H2...");
             resultado = modificar(pro, internal);
         } else {
-            // Por si llega algún otro valor, podrías definir un default o error
+            System.err.println("⚠️ ERROR: Modo verifAux no reconocido para H2: " + verifAux);
             resultado = false;
         }
-
-        // Si fue exitosa y pasaste una tabla, refrescamos
-        if (resultado && tab != null) {
-            // Asegúrate de que listarEnTabla use tu nuevo diseño persistente
-            listarEnTabla(tab, internal);
+        
+        // Si el método devuelve false sin lanzar excepción, lo notificamos como error lógico
+        if (!resultado) {
+            System.err.println("❌ ERROR: El método de persistencia (registrar/modificar) retornó FALSE. Revisa restricciones numéricas, claves foráneas de RUBRO/PROVEEDOR o duplicados de código de barras.");
         }
 
-        if (menj != null) {
-            menj.setText(resultado ? "Operación exitosa" : "Error en base de datos");
-        }
-
-        return resultado;
+    } catch (Exception e) {
+        System.err.println("💥 EXCEPCIÓN DETECTADA EN OPERACIÓN H2 💥");
+        System.err.println("Mensaje de error: " + e.getMessage());
+        System.err.println("Clase del error: " + e.getClass().getName());
+        e.printStackTrace(); // Muestra la línea exacta del fallo en la consola de NetBeans
+        resultado = false;
     }
+
+    // 3. Sincronización de la interfaz gráfica tras la persistencia en H2
+    if (resultado) {
+        if (tab != null) {
+            try {
+                System.out.println("ℹ️ Actualizando JTable con el nuevo catálogo H2...");
+                listarEnTabla(tab, internal);
+            } catch (Exception eTab) {
+                System.err.println("⚠️ Error al refrescar la tabla visual: " + eTab.getMessage());
+            }
+        }
+        if (menj != null) {
+            menj.setText("Operación exitosa en H2");
+        }
+    } else {
+        if (menj != null) {
+            menj.setText("Error en base de datos H2");
+        }
+    }
+
+    return resultado;
+}
 
  public Map<String, Object> obtenerOfertaVigente(String codigo) {
     Map<String, Object> oferta = null;
@@ -361,34 +394,50 @@ public void desactivarOfertas(List<String> productos) {
         return lista;
     }
 
-    public boolean registrar(Producto pro, JInternalFrame internal) {
+   public boolean registrar(Producto pro, JInternalFrame internal) {
 
-        if (existeCodigoBarras(pro.getCodigoBarras())) {
-            new Alerta("El código de barras ya Existe", new Color(231, 76, 60), internal);
-            return false;
-        }
-
-        String sql = "INSERT INTO productos (codigo_barras, nombre, precio_venta, precio_compra, stock, id_categoria, id_proveedor) VALUES (?,?,?,?,?,?,?)";
-        Conexion conexion = new Conexion();
-
-        try (Connection con = conexion.estableceConexion(); PreparedStatement ps = con.prepareStatement(sql)) {
-
-            ps.setString(1, pro.getCodigoBarras());
-            ps.setString(2, pro.getNombre());
-            ps.setBigDecimal(3, pro.getPrecioVenta());
-            ps.setBigDecimal(4, pro.getPrecioCompra());
-            ps.setBigDecimal(5, pro.getStock());
-            ps.setInt(6, pro.getIdCategoria());
-            ps.setInt(7, pro.getIdProveedor());
-
-            ps.execute();
-          //  new Alerta("¡Producto Registrado!", new Color(46, 204, 113), internal);
-            return true;
-        } catch (SQLException e) {
-            new Alerta("Error al registrar: " + e.getMessage(), new Color(231, 76, 60), internal);
-            return false;
-        }
+    if (existeCodigoBarras(pro.getCodigoBarras())) {
+        System.err.println("❌ RECHAZADO: El código de barras '" + pro.getCodigoBarras() + "' ya existe en la base de datos H2.");
+        new Alerta("El código de barras ya Existe", new Color(231, 76, 60), internal);
+        return false;
     }
+
+    // 🔹 CORRECCIÓN H2: Se cambió id_categoria por ID_RUBRO para que coincida con el script unificado
+    String sql = "INSERT INTO PRODUCTOS (CODIGO_BARRAS, NOMBRE, PRECIO_VENTA, PRECIO_COMPRA, STOCK, ID_RUBRO, ID_PROVEEDOR) VALUES (?,?,?,?,?,?,?)";
+    Conexion conexion = new Conexion();
+
+    System.out.println("ℹ️ Intentando persistir en H2 con SQL: " + sql);
+    System.out.println("ℹ️ Valores a insertar -> Cod: " + pro.getCodigoBarras() + " | Nom: " + pro.getNombre() + " | Rubro/Cat ID: " + pro.getIdCategoria() + " | Prov ID: " + pro.getIdProveedor());
+
+    try (Connection con = conexion.estableceConexion(); PreparedStatement ps = con.prepareStatement(sql)) {
+
+        ps.setString(1, pro.getCodigoBarras());
+        ps.setString(2, pro.getNombre());
+        
+        // 🔹 ADAPTACIÓN H2: Mapeo correcto de tipos numéricos comerciales a DOUBLE
+        ps.setDouble(3, pro.getPrecioVenta() != null ? pro.getPrecioVenta().doubleValue() : 0.0);
+        ps.setDouble(4, pro.getPrecioCompra() != null ? pro.getPrecioCompra().doubleValue() : 0.0);
+        ps.setDouble(5, pro.getStock() != null ? pro.getStock().doubleValue() : 0.0);
+        
+        ps.setInt(6, pro.getIdCategoria()); // Mapea al campo ID_RUBRO de la tabla
+        ps.setInt(7, pro.getIdProveedor());
+
+        ps.execute();
+        System.out.println("✅ ÉXITO: ¡Producto insertado correctamente en H2 Database!");
+        return true;
+        
+    } catch (SQLException e) {
+        System.err.println("💥 EXCEPCIÓN CRÍTICA DENTRO DE REGISTRAR (H2) 💥");
+        System.err.println("Mensaje de Error SQL: " + e.getMessage());
+        System.err.println("Código de Error de Proveedor: " + e.getErrorCode());
+        System.err.println("Estado SQL (SQLState): " + e.getSQLState());
+        e.printStackTrace(); // Esto pintará en la consola la línea exacta si ocurre un error de constraints
+        
+        new Alerta("Error al registrar: " + e.getMessage(), new Color(231, 76, 60), internal);
+        return false;
+    }
+}
+
 
 // MÉTODO AUXILIAR PARA VALIDAR DUPLICADOS
     public boolean existeCodigoBarras(String codigo) {
@@ -758,140 +807,188 @@ public void desactivarOfertas(List<String> productos) {
 
         return pro;
     }
-
-    public void importarConReporte(Component parent) {
-        JFileChooser fc = new JFileChooser();
-        fc.setDialogTitle("Seleccionar Excel de Productos");
-        if (fc.showOpenDialog(parent) != JFileChooser.APPROVE_OPTION) {
-            return;
-        }
-
-        StringBuilder logErrores = new StringBuilder();
-        int exitos = 0;
-        int errores = 0;
-
-        Conexion conexion = new Conexion();
-
-        // Abrimos todo en un solo bloque try-with-resources
-        try (Connection con = conexion.estableceConexion(); FileInputStream fis = new FileInputStream(fc.getSelectedFile()); Workbook workbook = WorkbookFactory.create(fis)) {
-
-            // --- MODO VELOCIDAD ACTIVADO ---
-            con.setAutoCommit(false);
-
-            Sheet hoja = workbook.getSheetAt(0);
-            DataFormatter formatter = new DataFormatter();
-
-            for (int i = 1; i <= hoja.getLastRowNum(); i++) {
-                Row fila = hoja.getRow(i);
-                if (fila == null) {
-                    continue;
-                }
-
-                try {
-                    Modelos.Producto pro = new Modelos.Producto();
-
-                    String codigo = getCellValue(fila.getCell(0)).trim();
-                    String nombre = getCellValue(fila.getCell(1)).trim();
-
-                    if (codigo.isEmpty() || nombre.isEmpty()) {
-                        throw new Exception("Código o Nombre vacíos");
-                    }
-
-                    pro.setCodigoBarras(codigo);
-                    pro.setNombre(nombre);
-
-                    // Manejo de comas y celdas vacías en números
-                    String pVenta = getCellValue(fila.getCell(2)).replace(",", ".");
-                    String pCompra = getCellValue(fila.getCell(3)).replace(",", ".");
-                    String stockVal = getCellValue(fila.getCell(4)).replace(",", ".");
-
-                    pro.setPrecioVenta(new BigDecimal(pVenta.isEmpty() ? "0" : pVenta));
-                    pro.setPrecioCompra(new BigDecimal(pCompra.isEmpty() ? "0" : pCompra));
-                    pro.setStock(new BigDecimal(stockVal.isEmpty() ? "0" : stockVal));
-
-                    // Obtener IDs de Rubro y Proveedor (los crea si no existen)
-                    pro.setIdCategoria(obtenerIdOCrearConConexion(con, "rubro", getCellValue(fila.getCell(5))));
-                    pro.setIdProveedor(obtenerIdOCrearConConexion(con, "proveedor", getCellValue(fila.getCell(6))));
-
-                    // Guardar o Actualizar
-                    if (registrarOActualizarConConexion(con, pro)) {
-                        exitos++;
-                    }
-
-                } catch (Exception ex) {
-                    errores++;
-                    logErrores.append("Fila ").append(i + 1).append(": ").append(ex.getMessage()).append("\n");
-                }
-            }
-
-            // --- COMMIT: Guardamos todo de un solo golpe ---
-            con.commit();
-
-            String resumen = "Importación finalizada.\nÉxitos: " + exitos + "\nErrores: " + errores;
-            Color colorFinal = (errores == 0) ? new Color(46, 204, 113) : new Color(255, 153, 51);
-
-            new Alerta(resumen, colorFinal, (Container) parent);
-            if (errores > 0) {
-                mostrarReporteErrores(logErrores.toString(), parent);
-            }
-
-        } catch (Exception e) {
-            new Alerta("Error crítico al procesar Excel", new Color(231, 76, 60), (Container) parent);
-            e.printStackTrace();
-        }
+public void importarConReporte(Component parent) {
+    JFileChooser fc = new JFileChooser();
+    fc.setDialogTitle("Seleccionar Excel de Productos");
+    if (fc.showOpenDialog(parent) != JFileChooser.APPROVE_OPTION) {
+        return;
     }
 
-    private boolean registrarOActualizarConConexion(Connection con, Modelos.Producto pro) throws SQLException {
-        // SQLITE: Si el codigo_barras ya existe, actualiza los campos. Si no, inserta nuevo.
-        String sql = "INSERT INTO productos (codigo_barras, nombre, precio_venta, precio_compra, stock, id_categoria, id_proveedor) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?) "
-                + "ON CONFLICT(codigo_barras) DO UPDATE SET "
-                + "nombre=excluded.nombre, precio_venta=excluded.precio_venta, precio_compra=excluded.precio_compra, "
-                + "stock=excluded.stock, id_categoria=excluded.id_categoria, id_proveedor=excluded.id_proveedor";
+    StringBuilder logErrores = new StringBuilder();
+    int exitos = 0;
+    int errores = 0;
 
-        try (PreparedStatement ps = con.prepareStatement(sql)) {
-            ps.setString(1, pro.getCodigoBarras());
-            ps.setString(2, pro.getNombre());
-            ps.setBigDecimal(3, pro.getPrecioVenta());
-            ps.setBigDecimal(4, pro.getPrecioCompra());
-            ps.setBigDecimal(5, pro.getStock());
-            ps.setInt(6, pro.getIdCategoria());
+    Conexion conexion = new Conexion();
+
+    // Abrimos todo en un solo bloque try-with-resources
+    try (Connection con = conexion.estableceConexion(); 
+         FileInputStream fis = new FileInputStream(fc.getSelectedFile()); 
+         Workbook workbook = WorkbookFactory.create(fis)) {
+
+        // --- MODO VELOCIDAD ACTIVADO ---
+        con.setAutoCommit(false);
+
+        Sheet hoja = workbook.getSheetAt(0);
+        DataFormatter formatter = new DataFormatter();
+
+        for (int i = 1; i <= hoja.getLastRowNum(); i++) {
+            Row fila = hoja.getRow(i);
+            if (fila == null) {
+                continue;
+            }
+
+            try {
+                Modelos.Producto pro = new Modelos.Producto();
+
+                String codigo = getCellValue(fila.getCell(0)).trim();
+                String nombre = getCellValue(fila.getCell(1)).trim();
+
+                if (codigo.isEmpty() || nombre.isEmpty()) {
+                    throw new Exception("Código o Nombre vacíos");
+                }
+
+                pro.setCodigoBarras(codigo);
+                pro.setNombre(nombre);
+
+                // Manejo de comas y celdas vacías en números
+                String pVenta = getCellValue(fila.getCell(2)).replace(",", ".");
+                String pCompra = getCellValue(fila.getCell(3)).replace(",", ".");
+                String stockVal = getCellValue(fila.getCell(4)).replace(",", ".");
+
+                pro.setPrecioVenta(new BigDecimal(pVenta.isEmpty() ? "0" : pVenta));
+                pro.setPrecioCompra(new BigDecimal(pCompra.isEmpty() ? "0" : pCompra));
+                pro.setStock(new BigDecimal(stockVal.isEmpty() ? "0" : stockVal));
+
+                // 🔹 BLOQUE BLINDADO: Extracción y normalización de cadenas de texto
+                String rubroExcel = getCellValue(fila.getCell(5)).trim();
+                String proveedorExcel = getCellValue(fila.getCell(6)).trim();
+
+                // Si vienen vacíos en la planilla de Excel, les asignamos un valor genérico base
+                if (rubroExcel.isEmpty()) {
+                    rubroExcel = "General";
+                }
+                if (proveedorExcel.isEmpty()) {
+                    proveedorExcel = "Proveedor General";
+                }
+
+                // Obtener IDs de Rubro y Proveedor (los crea dinámicamente en H2 si no existen)
+                pro.setIdCategoria(obtenerIdOCrearConConexion(con, "rubro", rubroExcel));
+                pro.setIdProveedor(obtenerIdOCrearConConexion(con, "proveedor", proveedorExcel));
+
+                // Guardar o Actualizar
+                if (registrarOActualizarConConexion(con, pro)) {
+                    exitos++;
+                }
+
+            } catch (Exception ex) {
+                errores++;
+                logErrores.append("Fila ").append(i + 1).append(": ").append(ex.getMessage()).append("\n");
+            }
+        }
+
+        // --- COMMIT: Guardamos todo de un solo golpe ---
+        con.commit();
+
+    
+        String resumen = "<html><body style='text-align: center; font-family: sans-serif;'>"
+               + "<b>Importación finalizada.</b><br>"
+               + "Éxitos: " + exitos + " | Errores: " + errores
+               + "</body></html>";
+        
+        Color colorFinal = (errores == 0) ? new Color(46, 204, 113) : new Color(255, 153, 51);
+
+        new Alerta(resumen, colorFinal, (Container) parent);
+        if (errores > 0) {
+            mostrarReporteErrores(logErrores.toString(), parent);
+        }
+
+    } catch (Exception e) {
+        new Alerta("Error crítico al procesar Excel", new Color(231, 76, 60), (Container) parent);
+        e.printStackTrace();
+    }
+}
+
+ private boolean registrarOActualizarConConexion(Connection con, Modelos.Producto pro) throws SQLException {
+    // CORREGIDO: Cambiado ID_CATEGORIA por ID_RUBRO para sincronizar con la base de datos de producción
+    String sql = "MERGE INTO PRODUCTOS (CODIGO_BARRAS, NOMBRE, PRECIO_VENTA, PRECIO_COMPRA, STOCK, ID_RUBRO, ID_PROVEEDOR) "
+               + "KEY (CODIGO_BARRAS) "
+               + "VALUES (?, ?, ?, ?, ?, ?, ?)";
+
+    try (PreparedStatement ps = con.prepareStatement(sql)) {
+        ps.setString(1, pro.getCodigoBarras());
+        ps.setString(2, pro.getNombre());
+        ps.setBigDecimal(3, pro.getPrecioVenta());
+        ps.setBigDecimal(4, pro.getPrecioCompra());
+        ps.setBigDecimal(5, pro.getStock());
+        
+        // Manejo de valores de Rubro (Evita NullPointerException si viene en 0)
+        if (pro.getIdCategoria() <= 0) {
+            ps.setNull(6, java.sql.Types.INTEGER);
+        } else {
+            ps.setInt(6, pro.getIdCategoria()); // Aquí viaja el ID que salvamos de la interfaz
+        }
+        
+        // Manejo de valores de Proveedor (Evita NullPointerException si viene en 0)
+        if (pro.getIdProveedor() <= 0) {
+            ps.setNull(7, java.sql.Types.INTEGER);
+        } else {
             ps.setInt(7, pro.getIdProveedor());
-            return ps.executeUpdate() > 0;
         }
+        
+        return ps.executeUpdate() > 0;
     }
+}
 
-    private int obtenerIdOCrearConConexion(Connection con, String tabla, String nombre) throws SQLException {
-        if (nombre == null || nombre.trim().isEmpty()) {
-            return 1;
-        }
-        String nom = nombre.trim();
-        String colId = "id_" + tabla;
-
-        // Buscar si existe
-        String sqlBusq = "SELECT " + colId + " FROM " + tabla + " WHERE nombre = ?";
-        try (PreparedStatement ps = con.prepareStatement(sqlBusq)) {
-            ps.setString(1, nom);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return rs.getInt(1);
-                }
-            }
-        }
-
-        // Crear si no existe
-        String sqlIns = "INSERT INTO " + tabla + " (nombre) VALUES (?)";
-        try (PreparedStatement ps = con.prepareStatement(sqlIns, Statement.RETURN_GENERATED_KEYS)) {
-            ps.setString(1, nom);
-            ps.executeUpdate();
-            try (ResultSet rs = ps.getGeneratedKeys()) {
-                if (rs.next()) {
-                    return rs.getInt(1);
-                }
-            }
-        }
+private int obtenerIdOCrearConConexion(Connection con, String tipoTabla, String valor) throws SQLException {
+    if (valor == null || valor.trim().isEmpty()) {
+        return 1; // Retorna el ID predeterminado por seguridad comercial
+    }
+    
+    // Normalizamos quitando espacios en blanco en los extremos y forzando mayúsculas
+    String nombreLimpio = valor.trim().toUpperCase();
+    String tablaBD = "";
+    String columnaID = "";
+    
+    if (tipoTabla.equalsIgnoreCase("rubro") || tipoTabla.equalsIgnoreCase("categorias")) {
+        tablaBD = "RUBRO";
+        columnaID = "ID_RUBRO";
+    } else if (tipoTabla.equalsIgnoreCase("proveedor")) {
+        tablaBD = "PROVEEDOR";
+        columnaID = "ID_PROVEEDOR";
+    } else {
         return 1;
     }
+
+    // Usamos UPPER en la consulta para asegurar una comparación de texto exacta en H2 Engine
+    String sqlBuscar = "SELECT " + columnaID + " FROM " + tablaBD + " WHERE UPPER(TRIM(NOMBRE)) = ?";
+    String sqlInsertar = "INSERT INTO " + tablaBD + " (NOMBRE) VALUES (?)";
+
+    // 1. Buscamos si ya existe el registro de forma segura
+    try (PreparedStatement psBuscar = con.prepareStatement(sqlBuscar)) {
+        psBuscar.setString(1, nombreLimpio);
+        try (ResultSet rs = psBuscar.executeQuery()) {
+            if (rs.next()) {
+                return rs.getInt(columnaID); // Encontrado. Retornamos el ID existente (Evita el Primary Key Violation)
+            }
+        }
+    }
+
+    // 2. Si realmente es un rubro/proveedor nuevo, se inserta dinámicamente
+    try (PreparedStatement psInsertar = con.prepareStatement(sqlInsertar, Statement.RETURN_GENERATED_KEYS)) {
+        psInsertar.setString(1, valor.trim()); // Guardamos con su formato estético original
+        psInsertar.executeUpdate();
+        
+        try (ResultSet generatedKeys = psInsertar.getGeneratedKeys()) {
+            if (generatedKeys.next()) {
+                return generatedKeys.getInt(1); // Retornamos el nuevo ID autogenerado con éxito por H2
+            }
+        }
+    }
+    
+    return 1;
+}
+
+
 
     private String getCellValue(Cell cell) {
         if (cell == null) {
@@ -909,31 +1006,54 @@ public void desactivarOfertas(List<String> productos) {
         JOptionPane.showMessageDialog(parent, scroll, "Detalle de Errores", JOptionPane.WARNING_MESSAGE);
     }
 
-    public String getVentasHoy() {
-        String sql = "SELECT SUM(montototal) FROM factura WHERE date(fechaFactura) = date('now') AND estado = 'ACTIVA'";
-        try (Connection conn = Conexion.getConexion(); Statement st = conn.createStatement(); ResultSet rs = st.executeQuery(sql)) {
-            if (rs.next()) {
-                return "$" + String.format("%.2f", rs.getDouble(1));
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        return "$0.00";
-    }
+ public String getVentasHoy() {
+    // 🔹 CORRECCIÓN H2: Se incluyó el patrón completo de tiempo 'yyyy-MM-dd HH:mm:ss' y CAST a DATE
+    String sql = "SELECT SUM(MONTOTOTAL) FROM FACTURA "
+               + "WHERE CAST(PARSEDATETIME(FECHAFACTURA, 'yyyy-MM-dd HH:mm:ss') AS DATE) = CURRENT_DATE "
+               + "AND ESTADO = 'ACTIVA'";
 
-    public String getStockBajo() {
-        String sql = "SELECT COUNT(*) FROM productos WHERE stock <= 5 AND activo = 1";
-        try (Connection conn = Conexion.getConexion(); Statement st = conn.createStatement(); ResultSet rs = st.executeQuery(sql)) {
-            if (rs.next()) {
-                return rs.getInt(1) + " Items";
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
+    // Bloque seguro Try-With-Resources para auto-cerrar los canales de la base de datos
+    try (Connection conn = Conexion.getConexion()) {
+        
+        // Validación comercial: Evita el NullPointerException si la conexión se interrumpe
+        if (conn == null) {
+            System.err.println("[MÓDULO CAJA] Conexión nula devuelta en getVentasHoy.");
+            return "$0.00";
         }
-        return "0 Items";
+        
+        try (Statement st = conn.createStatement(); 
+             ResultSet rs = st.executeQuery(sql)) {
+            
+            if (rs.next()) {
+                double total = rs.getDouble(1); // Si el resultado de SUM es NULL, devuelve 0.0 automáticamente
+                return "$" + String.format("%.2f", total);
+            }
+        }
+    } catch (Exception e) {
+        // Registra el error en la consola comercial sin colapsar la interfaz visual del sistema
+        System.err.println("Error controlado en getVentasHoy(): " + e.getMessage());
+        e.printStackTrace();
     }
+    return "$0.00";
+}
 
-   
+public String getStockBajo() {
+    // 🔹 CORRECCIÓN H2: Se estandarizaron los nombres a MAYÚSCULAS para coincidir estrictamente con el esquema
+    String sql = "SELECT COUNT(*) FROM PRODUCTOS WHERE STOCK <= 5 AND ACTIVO = 1";
+    try (Connection conn = Conexion.getConexion(); 
+         Statement st = conn.createStatement(); 
+         ResultSet rs = st.executeQuery(sql)) {
+         
+        if (rs.next()) {
+            return rs.getInt(1) + " Items";
+        }
+    } catch (Exception e) {
+        System.err.println("Error en getStockBajo(): " + e.getMessage());
+        e.printStackTrace();
+    }
+    return "0 Items";
+}
+
 
 // Método para marcar la hoja como terminada
     public void marcarHojaComoCompletada(int idHoja) {
@@ -990,6 +1110,8 @@ public void generarHojaInventario(List<Object[]> productosSeleccionados, String 
         e.printStackTrace();
     }
 }
+/*LISTA DE AUDITORÍA COMERCIAL (Orden de Trabajo para el próximo Prompt)Aquí tienes el mapa completo de los módulos que debemos purgar y blindar uno por uno para dejar tu software 100% comercial y libre de errores:Módulo de Carga de Artículos (FormAgregarProducto.java):Blindar las cajas de texto de Precio Compra, Precio Venta y Stock para que destruyan letras al instante (evt.consume()) y evitar crasheos de formato matemático (NumberFormatException) [INDEX].Módulo de Caja Diaria / Cierre (FormCierreCaja.java o similar):Revisar los bucles e hilos de cálculo del total del día [INDEX].Purgar cualquier consulta de sumatorias que contenga la función antigua de fechas date('now') de SQLite [INDEX].Módulo de Clientes y Cuentas Corrientes (FormClientes.java):Verificar que el buscador y el listado de saldos acumulados no dupliquen filas visuales mediante la inyección de GROUP BY [INDEX].Limpieza de Código Muerto en Controladores:Escanear las clases del paquete Controlador para eliminar funciones huérfanas, métodos obsoletos de conexión a archivos .db locales y herencias inactivas del driver de SQLite [INDEX].Centralización Estética en Formularios Secundarios:Escanear y unificar todas las llamadas duplicadas de setUI(new BasicLabelUI()) y setDefaultRenderer(new DefaultTableCellRenderer()) en variables estáticas para optimizar el uso de memoria RAM [INDEX].*/
+
 public void imprimirHoja(List<Object[]> productos, int idHoja, String responsable) {
     String[] columnas = {"CÓDIGO", "DESCRIPCIÓN", "CONTEO REAL (Llenar)"};
     DefaultTableModel modelo = new DefaultTableModel(columnas, 0);

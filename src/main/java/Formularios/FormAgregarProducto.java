@@ -230,6 +230,9 @@ public class FormAgregarProducto extends javax.swing.JInternalFrame {
             public void keyReleased(java.awt.event.KeyEvent evt) {
                 stockProductoKeyReleased(evt);
             }
+            public void keyTyped(java.awt.event.KeyEvent evt) {
+                stockProductoKeyTyped(evt);
+            }
         });
         jPanel1.add(stockProducto, new org.netbeans.lib.awtextra.AbsoluteConstraints(100, 120, 80, -1));
 
@@ -246,6 +249,9 @@ public class FormAgregarProducto extends javax.swing.JInternalFrame {
             public void keyReleased(java.awt.event.KeyEvent evt) {
                 VentaProductoKeyReleased(evt);
             }
+            public void keyTyped(java.awt.event.KeyEvent evt) {
+                VentaProductoKeyTyped(evt);
+            }
         });
         jPanel1.add(VentaProducto, new org.netbeans.lib.awtextra.AbsoluteConstraints(100, 90, 80, -1));
 
@@ -258,6 +264,9 @@ public class FormAgregarProducto extends javax.swing.JInternalFrame {
             }
             public void keyReleased(java.awt.event.KeyEvent evt) {
                 costoProductoKeyReleased(evt);
+            }
+            public void keyTyped(java.awt.event.KeyEvent evt) {
+                costoProductoKeyTyped(evt);
             }
         });
         jPanel1.add(costoProducto, new org.netbeans.lib.awtextra.AbsoluteConstraints(100, 60, 80, -1));
@@ -394,60 +403,80 @@ public class FormAgregarProducto extends javax.swing.JInternalFrame {
         ejecutarGuardadoDefinitivo();
     }//GEN-LAST:event_btnGuardarProductoActionPerformed
     
-    private Modelos.Producto capturarDatosDesdeFormulario() {
-        try {
-            Modelos.Producto pro = new Modelos.Producto();
+   private Modelos.Producto capturarDatosDesdeFormulario() {
+    try {
+        Modelos.Producto pro = new Modelos.Producto();
 
-            // Justo después de: Modelos.Producto pro = new Modelos.Producto();
-            System.out.println("--- DATOS DESDE EL FORMULARIO ---");
-            System.out.println("ID en txtId: " + txtId.getText());
-            System.out.println("Código en campo texto: " + codigoProducto.getText());
-            
-            if (!txtId.getText().isEmpty()) {
+        System.out.println("--- DATOS DESDE EL FORMULARIO (H2 BLINDADO) ---");
+        System.out.println("ID en txtId: " + txtId.getText());
+        System.out.println("Código en campo texto: " + codigoProducto.getText());
+        
+        // 1. Captura segura del ID
+        if (!txtId.getText().trim().isEmpty()) {
+            try {
                 pro.setId(Integer.parseInt(txtId.getText().trim()));
+            } catch (NumberFormatException e) {
+                System.err.println("Advertencia: ID no convertible a entero (Modo Creación).");
             }
-            
-            if (!codigoProducto.getText().equals("")) {
-                pro.setCodigoBarras(codigoProducto.getText().trim());                
-            } else {
-                pro.setCodigoBarras(txtBuscarProducto.getText().trim());                
-            }
+        }
+        
+        // 2. Extracción y Limpieza del Código de Barras
+        String codigoFinal = codigoProducto.getText().trim();
+        if (codigoFinal.isEmpty()) {
+            codigoFinal = txtBuscarProducto.getText().trim();
+        }
+        pro.setCodigoBarras(codigoFinal);
 
-// 2. EL CÓDIGO DE BARRAS (¡Aquí está el error!)
-// Asegúrate de que 'codigoProducto' sea el JTextField donde escribes el código largo (779...)
-// Es posible que estés escribiendo algo como: pro.setCodigoBarras(txtId.getText()); <-- ERROR
-            //pro.setCodigoBarras(codigoProducto.getText().trim()); 
-// 3. LA DESCRIPCIÓN
-            pro.setNombre(descripcionProducto.getText().trim());
-            
-            pro.setPrecioCompra(new java.math.BigDecimal(costoProducto.getText()));
-            pro.setPrecioVenta(new java.math.BigDecimal(VentaProducto.getText()));
-            pro.setStock(new java.math.BigDecimal(stockProducto.getText()));
-
-            // Validación de Rubro
-            ItemSeleccionable itemRubro = (ItemSeleccionable) cbxRubro.getSelectedItem();
-            if (itemRubro != null && itemRubro.getId() > 0) {
-                pro.setIdCategoria(itemRubro.getId());
-            } else {
-                new Alerta("Seleccione un Rubro", new java.awt.Color(255, 152, 0), this);
-                return null;
-            }
-
-            // Validación de Proveedor
-            ItemSeleccionable itemProv = (ItemSeleccionable) cbxProveedor.getSelectedItem();
-            if (itemProv != null && itemProv.getId() > 0) {
-                pro.setIdProveedor(itemProv.getId());
-            } else {
-                new Alerta("Seleccione un Proveedor", new java.awt.Color(255, 152, 0), this);
-                return null;
-            }
-            
-            return pro;
-        } catch (NumberFormatException e) {
-            new Alerta("Error: Verifique precios y stock", new java.awt.Color(220, 53, 69), this);
+        // 3. Extracción de la Descripción
+        pro.setNombre(descripcionProducto.getText().trim());
+        if (pro.getNombre().isEmpty()) {
+            new Alerta("Error: La descripción del producto no puede estar vacía.", new java.awt.Color(255, 152, 0), this);
             return null;
         }
+        
+        // 4. 🔹 BLINDAJE ULTRA: Reemplazo de comas por puntos antes de instanciar BigDecimal
+        String textoCompra = costoProducto.getText().trim().replace(",", ".");
+        String textoVenta = VentaProducto.getText().trim().replace(",", "."); // Verifica si va con 'V' o 'v' en tu NetBeans
+        String textoStock = stockProducto.getText().trim().replace(",", ".");
+
+        if (textoCompra.isEmpty() || textoVenta.isEmpty() || textoStock.isEmpty()) {
+            new Alerta("Error: Los campos de Costo, Venta y Stock son obligatorios.", new java.awt.Color(255, 152, 0), this);
+            return null;
+        }
+
+        pro.setPrecioCompra(new java.math.BigDecimal(textoCompra));
+        pro.setPrecioVenta(new java.math.BigDecimal(textoVenta));
+        pro.setStock(new java.math.BigDecimal(textoStock));
+
+        // 5. Validación de Rubro (Categoría)
+        ItemSeleccionable itemRubro = (ItemSeleccionable) cbxRubro.getSelectedItem();
+        if (itemRubro != null && itemRubro.getId() > 0) {
+            pro.setIdCategoria(itemRubro.getId());
+        } else {
+            new Alerta("Seleccione un Rubro", new java.awt.Color(255, 152, 0), this);
+            return null;
+        }
+
+        // 6. Validación de Proveedor
+        ItemSeleccionable itemProv = (ItemSeleccionable) cbxProveedor.getSelectedItem();
+        if (itemProv != null && itemProv.getId() > 0) {
+            pro.setIdProveedor(itemProv.getId());
+        } else {
+            new Alerta("Seleccione un Proveedor", new java.awt.Color(255, 152, 0), this);
+            return null;
+        }
+        
+        return pro;
+    } catch (NumberFormatException e) {
+        // Captura cualquier filtración matemática imprevista manteniendo la app viva
+        new Alerta("Error: Verifique precios y stock. Formato inválido.", new java.awt.Color(220, 53, 69), this);
+        return null;
+    } catch (Exception e) {
+        System.err.println("Error general en capturarDatosDesdeFormulario: " + e.getMessage());
+        return null;
     }
+}
+
     private void codigoProductoKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_codigoProductoKeyPressed
         if (evt.getKeyCode() == KeyEvent.VK_ENTER) {
             descripcionProducto.requestFocus();
@@ -471,27 +500,73 @@ public class FormAgregarProducto extends javax.swing.JInternalFrame {
             stockProducto.requestFocus();
         }
     }//GEN-LAST:event_VentaProductoKeyPressed
-
-    private void stockProductoKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_stockProductoKeyPressed
-        if (evt.getKeyCode() == java.awt.event.KeyEvent.VK_ENTER) {
-            evt.consume(); // Matamos el Enter aquí para que no viaje al combo
-
-            // 1. Mandamos el foco al editor del combo inmediatamente
-            javax.swing.JTextField editor = (javax.swing.JTextField) cbxProveedor.getEditor().getEditorComponent();
-            editor.requestFocusInWindow();
-
-            // 2. 🔹 LA SOLUCIÓN DEFINITIVA: Un Timer de 50ms
-            // Esto da tiempo a que el dedo del usuario suelte la tecla Enter
-            // y el sistema procese que la acción de teclado terminó.
-            new javax.swing.Timer(50, e -> {
-                ((javax.swing.Timer) e.getSource()).stop(); // Detenemos el timer
-                
-                if (cbxProveedor.isShowing()) {
-                    cbxProveedor.setPopupVisible(true); // Abrimos el menú
-                    editor.selectAll(); // Seleccionamos el texto
-                }
-            }).start();
+private void validarSoloDigitos(java.awt.event.KeyEvent evt) {
+    char c = evt.getKeyChar();
+    // Si no es un número y no es la tecla de borrar, destruye el carácter
+    if (!Character.isDigit(c) && c != java.awt.event.KeyEvent.VK_BACK_SPACE) {
+        evt.consume(); 
+    }
+}
+private void validarFormatoDecimal(java.awt.event.KeyEvent evt, javax.swing.JTextField txtCampo) {
+    char c = evt.getKeyChar();
+    
+    // Si es un número o la tecla de borrar, se aprueba de inmediato
+    if (Character.isDigit(c) || c == java.awt.event.KeyEvent.VK_BACK_SPACE) {
+        return;
+    }
+    
+    // Control estricto del separador de decimales
+    if (c == '.' || c == ',') {
+        // Si la caja de texto ya contiene un punto o una coma, destruye el segundo intento
+        if (txtCampo.getText().contains(".") || txtCampo.getText().contains(",")) {
+            evt.consume();
         }
+    } else {
+        // Bloquea letras, espacios o cualquier símbolo especial
+        evt.consume();
+    }
+}
+    private void stockProductoKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_stockProductoKeyPressed
+       
+        if (evt.getKeyCode() == java.awt.event.KeyEvent.VK_ENTER) {
+        evt.consume(); // Evita que el evento "Enter" se propague o active otros componentes
+
+        // VALIDACIÓN COMERCIAL: Evita que el usuario avance si el stock está vacío o es inválido
+        String stockTexto = stockProducto.getText().trim();
+        if (stockTexto.isEmpty()) {
+            javax.swing.JOptionPane.showMessageDialog(this, 
+                "El campo de Stock no puede estar vacío.", "Dato Requerido", 
+                javax.swing.JOptionPane.WARNING_MESSAGE);
+            stockProducto.requestFocusInWindow();
+            return;
+        }
+
+        try {
+            // Validamos que sea un número analizable antes de mover el foco
+            Double.parseDouble(stockTexto.replace(",", "."));
+        } catch (NumberFormatException e) {
+            javax.swing.JOptionPane.showMessageDialog(this, 
+                "El valor ingresado en Stock no es un número válido.", "Error de Formato", 
+                javax.swing.JOptionPane.ERROR_MESSAGE);
+            stockProducto.selectAll();
+            stockProducto.requestFocusInWindow();
+            return;
+        }
+
+        // 1. Desplazar el foco de forma segura al editor de texto del JComboBox
+        javax.swing.JTextField editor = (javax.swing.JTextField) cbxProveedor.getEditor().getEditorComponent();
+        editor.requestFocusInWindow();
+
+        // 2. Temporizador asíncrono para asegurar la apertura del menú desplegable
+        new javax.swing.Timer(50, e -> {
+            ((javax.swing.Timer) e.getSource()).stop(); // Auto-destrucción del timer para liberar RAM
+            
+            if (cbxProveedor.isShowing()) {
+                cbxProveedor.setPopupVisible(true); // Despliega visualmente el menú de proveedores
+                editor.selectAll(); // Selecciona el texto interno para facilitar la búsqueda rápida
+            }
+        }).start();
+    }
     }//GEN-LAST:event_stockProductoKeyPressed
 
     private void btnGuardarProductoKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_btnGuardarProductoKeyPressed
@@ -749,67 +824,101 @@ public class FormAgregarProducto extends javax.swing.JInternalFrame {
             codigoProducto.selectAll();
         }
     }//GEN-LAST:event_codigoProductoFocusLost
-    private void ejecutarGuardadoDefinitivo() {
-        if (bloqueadorDeEventos) {
-            return;
-        }
 
-        // 1. Capturamos los datos actuales
-        String idStr = txtId.getText().trim();
-        String nuevoCodigo = txtBuscarProducto.getText().trim();
-        int vAux = Integer.parseInt(verificador.getText());
+    private void stockProductoKeyTyped(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_stockProductoKeyTyped
+ validarSoloDigitos(evt);        // TODO add your handling code here:
+    }//GEN-LAST:event_stockProductoKeyTyped
 
-        // 2. VALIDACIÓN DE CÓDIGO DUPLICADO (Solo si estamos editando: 2 o 4)
-        if (vAux == 2 || vAux == 4) {
-            if (!idStr.isEmpty()) {
-                int idActual = Integer.parseInt(idStr);
-                DaoProducto dao = new DaoProducto();
+    private void costoProductoKeyTyped(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_costoProductoKeyTyped
+    validarFormatoDecimal(evt, costoProducto);       // TODO add your handling code here:
+    }//GEN-LAST:event_costoProductoKeyTyped
 
-                // Si el código cambió y ya existe en otro producto...
-                if (dao.existeCodigoEnOtros(nuevoCodigo, idActual)) {
-                    new Alerta("Error: El código '" + nuevoCodigo + "' ya pertenece a otro producto.", Color.RED, this);
+    private void VentaProductoKeyTyped(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_VentaProductoKeyTyped
+   validarFormatoDecimal(evt, VentaProducto);      // TODO add your handling code here:
+    }//GEN-LAST:event_VentaProductoKeyTyped
+  private void ejecutarGuardadoDefinitivo() {
+    if (bloqueadorDeEventos) {
+        return;
+    }
 
-                    // 🔹 RESETEAMOS AL CÓDIGO ORIGINAL
-                    txtBuscarProducto.setText(codigoBarrasOriginal);
-                    txtBuscarProducto.requestFocus();
-                    txtBuscarProducto.selectAll();
-                    return; // Cortamos el proceso aquí, no guarda.
-                }
-            }
-        }
+    // Inicializamos variables de control numérico seguras
+    int vAux = 0;
+    int idActual = 0;
 
-        // 3. Si pasó la validación o es un producto nuevo, procedemos
-        bloqueadorDeEventos = true;
-        try {
-            Modelos.Producto pro = capturarDatosDesdeFormulario();
-            if (pro == null) {
-                bloqueadorDeEventos = false;
+    try {
+        // Blindamos la conversión del campo verificador
+        String verificadorTexto = verificador.getText().trim();
+        vAux = verificadorTexto.isEmpty() ? 0 : Integer.parseInt(verificadorTexto);
+    } catch (NumberFormatException e) {
+        new Alerta("Error: El código de verificación interna es inválido.", Color.RED, this);
+        return;
+    }
+
+    // 1. Capturamos los datos actuales
+    String idStr = txtId.getText().trim();
+    String nuevoCodigo = txtBuscarProducto.getText().trim();
+
+    // 2. VALIDACIÓN DE CÓDIGO DUPLICADO (Solo si estamos editando: 2 o 4)
+    if (vAux == 2 || vAux == 4) {
+        if (!idStr.isEmpty()) {
+            try {
+                // Blindamos la conversión del ID ante cualquier anomalía de texto
+                idActual = Integer.parseInt(idStr);
+            } catch (NumberFormatException e) {
+                new Alerta("Error: El identificador numérico del producto es inválido.", Color.RED, this);
                 return;
             }
 
-            // Aseguramos que el objeto lleve el código que está en el campo de texto
-          if(nuevoCodigo.equals("")){
-            pro.setCodigoBarras(codigoProducto.getText());
-          }else{
-            
-            pro.setCodigoBarras(nuevoCodigo);}
-            
             DaoProducto dao = new DaoProducto();
-            
-            if (dao.agregarProducto(pro, (vAux == 4 || vAux == 2) ? 2 : 1, tab, menj, this)) {
-                if (vAux == 3 || vAux == 4) {
-                    this.dispose();
-                } else {
-                    limpiarCampos();
-                    new Alerta("Producto guardado correctamente", new Color(0, 150, 136), this);
-                }
-            } else {
-                bloqueadorDeEventos = false;
+
+            // Si el código cambió y ya existe en otro producto...
+            if (dao.existeCodigoEnOtros(nuevoCodigo, idActual)) {
+                new Alerta("Error: El código '" + nuevoCodigo + "' ya pertenece a otro producto.", Color.RED, this);
+
+                // 🔹 RESETEAMOS AL CÓDIGO ORIGINAL
+                txtBuscarProducto.setText(codigoBarrasOriginal);
+                txtBuscarProducto.requestFocus();
+                txtBuscarProducto.selectAll();
+                return; // Cortamos el proceso aquí, no guarda.
             }
-        } catch (Exception e) {
-            bloqueadorDeEventos = false;
         }
     }
+
+    // 3. Si pasó la validación o es un producto nuevo, procedemos
+    bloqueadorDeEventos = true;
+    try {
+        // El método interno captura el precio, costo y stock (Deberá auditarse en el siguiente paso)
+        Modelos.Producto pro = capturarDatosDesdeFormulario();
+        if (pro == null) {
+            bloqueadorDeEventos = false;
+            return;
+        }
+
+        // Aseguramos que el objeto lleve el código que está en el campo de texto
+        if (nuevoCodigo.equals("")) {
+            pro.setCodigoBarras(codigoProducto.getText());
+        } else {
+            pro.setCodigoBarras(nuevoCodigo);
+        }
+
+        DaoProducto dao = new DaoProducto();
+
+        if (dao.agregarProducto(pro, (vAux == 4 || vAux == 2) ? 2 : 1, tab, menj, this)) {
+            if (vAux == 3 || vAux == 4) {
+                this.dispose();
+            } else {
+                limpiarCampos();
+                new Alerta("Producto guardado correctamente", new Color(0, 150, 136), this);
+            }
+        } else {
+            bloqueadorDeEventos = false;
+        }
+    } catch (Exception e) {
+        System.err.println("Error general en el proceso de guardado H2: " + e.getMessage());
+        bloqueadorDeEventos = false;
+    }
+}
+
     
     private void limpiarCampos() {
         bloqueadorDeEventos = true;

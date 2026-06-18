@@ -81,11 +81,11 @@ public boolean buscarCliente(JTextField codCliente, JTable listaSugerencias, JSc
     String consulta;
 
     if (!esNumero) {
-        // CORRECCIÓN H2: Se usa ILIKE para ignorar mayúsculas y minúsculas de forma nativa en red
-        consulta = "SELECT codigocliente, nombre FROM cliente WHERE nombre ILIKE ? AND activo = TRUE LIMIT 15;";
+        // 🔹 CORRECCIÓN H2: Uso de LOWER estándar para asegurar búsqueda insensible a mayúsculas y ACTIVO = 1
+        consulta = "SELECT CODIGOCLIENTE, NOMBRE FROM CLIENTE WHERE LOWER(NOMBRE) LIKE LOWER(?) AND ACTIVO = 1 LIMIT 15;";
     } else {
-        // CORRECCIÓN H2: Se aplica CAST a TEXT antes del LIKE para evitar el error de incompatibilidad de tipos
-        consulta = "SELECT codigocliente, nombre FROM cliente WHERE CAST(codigocliente AS TEXT) LIKE ? AND activo = TRUE LIMIT 15;";
+        // 🔹 CORRECCIÓN H2: Se cambió AS VARCHAR por AS VARCHAR y ACTIVO = 1
+        consulta = "SELECT CODIGOCLIENTE, NOMBRE FROM CLIENTE WHERE CAST(CODIGOCLIENTE AS VARCHAR) LIKE ? AND ACTIVO = 1 LIMIT 15;";
     }
 
     Conexion objetoConexion = new Conexion();
@@ -103,8 +103,8 @@ public boolean buscarCliente(JTextField codCliente, JTable listaSugerencias, JSc
             while (rs.next()) {
                 retorno = true;
                 modelo.addRow(new Object[]{
-                    rs.getString("nombre"),
-                    rs.getInt("codigocliente")
+                    rs.getString("NOMBRE"),
+                    rs.getInt("CODIGOCLIENTE")
                 });
                 contadorFilas++;
             }
@@ -144,33 +144,26 @@ public boolean buscarCliente(JTextField codCliente, JTable listaSugerencias, JSc
     return retorno;
 }
 
-
-   public boolean buscarClientesinCF(JTextField codCliente, JTable listaSugerencias,
-        JScrollPane contenedorTabla, String activo) {
-contenedorTabla.setOpaque(true);
-contenedorTabla.setOpaque(true);
-contenedorTabla.getViewport().setOpaque(true);
+public boolean buscarClientesinCF(JTextField codCliente, JTable listaSugerencias, JScrollPane contenedorTabla, String activo) {
+    contenedorTabla.setOpaque(true);
+    contenedorTabla.getViewport().setOpaque(true);
     boolean retorno = false;
 
-    DefaultTableModel modelo = new DefaultTableModel();
+    DefaultTableModel modelo = new DefaultTableModel() {
+        @Override
+        public boolean isCellEditable(int row, int column) {
+            return false; // Forma limpia de deshabilitar edición en Swing
+        }
+    };
     modelo.addColumn("descripcion");
     modelo.addColumn("id");
 
-    // 🔹 Determinar estado activo/inactivo
-    boolean act;
-    switch (activo) {
-        case "INACTIVOS":
-            act = true;
-            break;
-        default: // "ACTIVOS"
-            act = false;
-            break;
-    }
+    // 🔹 CORRECCIÓN H2: Cambiado de boolean a int (0 para inactivos, 1 para activos)
+    int estadoActivo = "INACTIVOS".equals(activo) ? 0 : 1;
 
-    // 🔹 Detectar si es número
     boolean esNumero;
     try {
-        Integer.parseInt(codCliente.getText());
+        Integer.parseInt(codCliente.getText().trim());
         esNumero = true;
     } catch (Exception e) {
         esNumero = false;
@@ -179,11 +172,13 @@ contenedorTabla.getViewport().setOpaque(true);
     String consulta;
 
     if (!esNumero) {
-        consulta = "SELECT codigocliente, nombre, telefono, cuit, direccion, diaspago, saldo_acumulado, limite_compra "
-                + "FROM cliente WHERE nombre LIKE ? AND activo != ? AND codigocliente != 1";
+        // 🔹 CORRECCIÓN H2: Nombres en mayúsculas y LOWER para búsqueda robusta en red
+        consulta = "SELECT CODIGOCLIENTE, NOMBRE, TELEFONO, CUIT, DIRECCION, DIASPAGO, SALDO_ACUMULADO, LIMITE_COMPRA "
+                + "FROM CLIENTE WHERE LOWER(NOMBRE) LIKE LOWER(?) AND ACTIVO = ? AND CODIGOCLIENTE != 1";
     } else {
-        consulta = "SELECT codigocliente, nombre, telefono, cuit, direccion, diaspago, saldo_acumulado, limite_compra "
-                + "FROM cliente WHERE codigocliente LIKE ? AND activo != ? AND codigocliente != 1";
+        // 🔹 CORRECCIÓN H2: Aplicado CAST AS VARCHAR para que el operador LIKE no falle con números
+        consulta = "SELECT CODIGOCLIENTE, NOMBRE, TELEFONO, CUIT, DIRECCION, DIASPAGO, SALDO_ACUMULADO, LIMITE_COMPRA "
+                + "FROM CLIENTE WHERE CAST(CODIGOCLIENTE AS VARCHAR) LIKE ? AND ACTIVO = ? AND CODIGOCLIENTE != 1";
     }
 
     try (Connection conn = Conexion.getConexion();
@@ -192,83 +187,77 @@ contenedorTabla.getViewport().setOpaque(true);
         if (!codCliente.getText().trim().isEmpty()) {
 
             ps.setString(1, "%" + codCliente.getText().trim() + "%");
-            ps.setBoolean(2, act);
+            ps.setInt(2, estadoActivo); // 🔹 CORRECCIÓN H2: Enviamos un entero en lugar de un booleano
 
             try (ResultSet rs = ps.executeQuery()) {
-
                 int contador = 0;
                 int tamaño = listaSugerencias.getRowHeight();
+                if (tamaño <= 0) tamaño = 20;
 
                 while (rs.next()) {
                     retorno = true;
-
                     modelo.addRow(new Object[]{
-                        rs.getString("nombre"),
-                        rs.getInt("codigocliente")
+                        rs.getString("NOMBRE"),
+                        rs.getInt("CODIGOCLIENTE")
                     });
-
                     contador += tamaño;
                 }
 
-                // 🔹 UI
                 listaSugerencias.setModel(modelo);
                 contenedorTabla.setSize(170, contador + 6);
                 contenedorTabla.setVisible(true);
                 contenedorTabla.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_NEVER);
 
-                
-                
-                
                 listaSugerencias.getTableHeader().setPreferredSize(new Dimension(180, 0));
                 listaSugerencias.setRowMargin(0);
 
-                // Deshabilitar edición
-                for (int i = 0; i < listaSugerencias.getColumnCount(); i++) {
-                    listaSugerencias.setDefaultEditor(listaSugerencias.getColumnClass(i), null);
+                // Ocultar ID de forma segura
+                if (listaSugerencias.getColumnCount() > 1) {
+                    listaSugerencias.getColumn("id").setMinWidth(0);
+                    listaSugerencias.getColumn("id").setMaxWidth(0);
+                    listaSugerencias.getColumn("id").setWidth(0);
                 }
-
-                // Ocultar ID
-                listaSugerencias.getColumn("id").setMinWidth(0);
-                listaSugerencias.getColumn("id").setMaxWidth(0);
-                listaSugerencias.getColumn("id").setWidth(0);
             }
         }
 
     } catch (Exception e) {
-        JOptionPane.showMessageDialog(null, "ERROR: " + e.getMessage());
+        e.printStackTrace();
+        JOptionPane.showMessageDialog(null, "Error en buscarClientesinCF (H2): " + e.getMessage());
     }
 
     return retorno;
 }
 
- public Integer verCodigoDisponible(JTextField tex) {
-    Integer codigo = 1; // 🔥 valor por defecto
+public Integer verCodigoDisponible(JTextField tex) {
+    Integer codigo = 1; 
 
-    String sql = "SELECT (t1.codigocliente + 1) AS disponible " +
-                 "FROM cliente t1 " +
-                 "LEFT JOIN cliente t2 ON t1.codigocliente + 1 = t2.codigocliente " +
-                 "WHERE t2.codigocliente IS NULL " +
-                 "ORDER BY t1.codigocliente LIMIT 1";
+    // 🔹 CORRECCIÓN H2: Estandarización de tablas en MAYÚSCULAS
+    String sql = "SELECT (t1.CODIGOCLIENTE + 1) AS DISPONIBLE " +
+                 "FROM CLIENTE t1 " +
+                 "LEFT JOIN CLIENTE t2 ON t1.CODIGOCLIENTE + 1 = t2.CODIGOCLIENTE " +
+                 "WHERE t2.CODIGOCLIENTE IS NULL " +
+                 "ORDER BY t1.CODIGOCLIENTE LIMIT 1";
 
     try (Connection conn = Conexion.getConexion();
          PreparedStatement ps = conn.prepareStatement(sql);
          ResultSet rs = ps.executeQuery()) {
 
         if (rs.next()) {
-            codigo = rs.getInt("disponible");
+            codigo = rs.getInt("DISPONIBLE");
         }
 
     } catch (Exception e) {
-        JOptionPane.showMessageDialog(null, "Error al obtener código: " + e.toString());
+        e.printStackTrace();
+        JOptionPane.showMessageDialog(null, "Error al obtener código H2: " + e.toString());
     }
 
-    // 🔹 siempre setea el campo (aunque sea 1)
     if (tex != null) {
         tex.setText(String.valueOf(codigo));
     }
 
     return codigo;
 }
+
 
      public Mensaje SeleccionarCliente(JTable listaCliente, JTextField fieldNombre,
             JTextField fieldDni, JTextField fieldDireccion,
@@ -308,7 +297,7 @@ contenedorTabla.getViewport().setOpaque(true);
 
     String consulta = "SELECT codigocliente, nombre, telefono, cuit, direccion, diaspago, " +
                       "saldo_acumulado, limite_compra, metodopago, observaciones " +
-                      "FROM cliente WHERE codigocliente = ? AND activo != FALSE;";
+                      "FROM cliente WHERE codigocliente = ? AND ACTIVO != 0;";
 
     try (Connection conn = Conexion.getConexion();
          PreparedStatement ps = conn.prepareStatement(consulta)) {
@@ -429,11 +418,11 @@ Alerta alert = new Alerta(observaciones,  new Color(255, 69, 0), parent);
     if (!esNumero) {
         consulta = "SELECT codigocliente, nombre, telefono, cuit, direccion, diaspago, " +
                    "saldo_acumulado, limite_compra " +
-                   "FROM cliente WHERE nombre LIKE ? AND activo != FALSE LIMIT 1";
+                   "FROM cliente WHERE nombre LIKE ? AND ACTIVO != 0 LIMIT 1";
     } else {
         consulta = "SELECT codigocliente, nombre, telefono, cuit, direccion, diaspago, " +
                    "saldo_acumulado, limite_compra " +
-                   "FROM cliente WHERE codigocliente LIKE ? AND activo != FALSE LIMIT 1";
+                   "FROM cliente WHERE codigocliente LIKE ? AND ACTIVO != 0 LIMIT 1";
     }
 
     try (Connection conn = Conexion.getConexion();
@@ -890,7 +879,7 @@ tablaTotalProductos.getTableHeader().setResizingAllowed(false);
 
     try (Connection conn = Conexion.getConexion();
          PreparedStatement ps = conn.prepareStatement(
-                 "UPDATE cliente SET activo = TRUE WHERE codigocliente = ?")) {
+              "UPDATE CLIENTE SET ACTIVO = 1 WHERE CODIGOCLIENTE = ?")) {
 
         int codigoCliente = Integer.parseInt(tabla.getValueAt(fila, 0).toString());
 
@@ -964,7 +953,7 @@ tablaTotalProductos.getTableHeader().setResizingAllowed(false);
 
     try (Connection conn = Conexion.getConexion();
          PreparedStatement ps = conn.prepareStatement(
-                 "SELECT * FROM cliente WHERE codigocliente = ? AND activo != FALSE")) {
+                 "SELECT * FROM CLIENTE WHERE CODIGOCLIENTE = ? AND ACTIVO != 0")) {
 
         ps.setInt(1, numero);
 
